@@ -80,39 +80,41 @@ class DrafterV3Guarded:
           S3: Departmental & Mathematical Vision Alignment (240-310 words, paper optional)
           S4: Ultra-Concise Executive Pitch (120-150 words)
 
-        Reads Tab 2 (Email_Drafts) to count SENT (trials n_i) and Positive (successes k_i).
+        Reads Tab 2 (Email_Drafts) and Tab 4 (Archive_History) to count SENT (trials n_i) and Positive (successes k_i).
         Prior: Beta(1, 1). Posterior: Beta(1 + k_i, 1 + max(0, n_i - k_i)).
-        Maturity Gate: Only counts trial if positive reply OR F2 date has passed.
+        Maturity Gate: Counts trial if positive reply, confirmed negative outcome (declined/rejected/bounced), OR F2 date has passed.
         """
         valid_arms = ["S1", "S2", "S3", "S4"] if has_indexed_paper else ["S3", "S4"]
         stats = {arm: {"sent": 0, "positive": 0} for arm in ["S1", "S2", "S3", "S4"]}
         today = datetime.date.today()
 
         if self.ws:
-            try:
-                rows = self.ws.get_all_rows(tab_name="Email_Drafts", raw=True)
-                for r in rows[1:]:
-                    if len(r) > 6:
-                        dispatch_status = str(r[6]).strip().upper()
-                        if dispatch_status != "SENT":
-                            continue
+            for tab in ("Email_Drafts", "Archive_History"):
+                try:
+                    rows = self.ws.get_all_rows(tab_name=tab, raw=True)
+                    for r in rows[1:]:
+                        if len(r) > 6:
+                            dispatch_status = str(r[6]).strip().upper()
+                            if dispatch_status != "SENT":
+                                continue
 
-                        chk_text = str(r[5]) if len(r) > 5 else ""
-                        match = re.search(r"\[Structure:\s*(S[1-4])\]", chk_text) or re.search(r"\b(S[1-4])\b", chk_text)
-                        if match:
-                            arm = match.group(1).upper()
-                            if arm in stats:
-                                reply_status = str(r[7]).strip() if len(r) > 7 else ""
-                                positive = reply_status.lower() == "positive"
-                                f2 = to_date(r[10]) if len(r) > 10 else None
-                                mature = f2 and f2 <= today
-                                if positive:
-                                    stats[arm]["sent"] += 1
-                                    stats[arm]["positive"] += 1
-                                elif mature:
-                                    stats[arm]["sent"] += 1
-            except Exception as e:
-                print(f"[WARN] Could not retrieve bandit priors from Email_Drafts: {e}")
+                            chk_text = f"{str(r[5]) if len(r) > 5 else ''}\n{str(r[8]) if len(r) > 8 else ''}"
+                            match = re.search(r"\[Structure:\s*(S[1-4])\]", chk_text, re.I)
+                            if match:
+                                arm = match.group(1).upper()
+                                if arm in stats:
+                                    reply_status = str(r[7]).strip().lower() if len(r) > 7 else ""
+                                    positive = reply_status == "positive"
+                                    negative_mature = reply_status in {"declined", "rejected", "bounced"}
+                                    f2 = to_date(r[10]) if len(r) > 10 else None
+                                    mature = negative_mature or bool(f2 and f2 <= today)
+                                    if positive:
+                                        stats[arm]["sent"] += 1
+                                        stats[arm]["positive"] += 1
+                                    elif mature:
+                                        stats[arm]["sent"] += 1
+                except Exception as e:
+                    print(f"[WARN] Could not retrieve bandit priors from {tab}: {e}")
 
         sampled = {}
         for arm in valid_arms:
@@ -156,9 +158,18 @@ class DrafterV3Guarded:
         drafted_count = 0
         today_str = datetime.date.today().isoformat()
 
-        # Check existing PI names in Tab 2 to prevent duplicate drafts
+        # Check existing PI names in Tab 2 and Tab 4 to prevent duplicate drafts
         existing_draft_rows = self.ws.get_all_rows("Email_Drafts")
-        existing_drafted_names = {r[1].strip().lower() for r in existing_draft_rows[1:] if len(r) > 1}
+        existing_archive_rows = []
+        try:
+            existing_archive_rows = self.ws.get_all_rows("Archive_History")
+        except Exception as e:
+            print(f"[WARN] Could not load Archive_History for deduplication: {e}")
+        existing_drafted_names = {
+            r[1].strip().lower()
+            for r in (existing_draft_rows[1:] + existing_archive_rows[1:])
+            if len(r) > 1 and r[1].strip()
+        }
 
         for idx, row in enumerate(scraped_rows[1:], start=2):
             if len(row) < 11:
@@ -286,7 +297,7 @@ Verified PI Paper 2: {paper2_meta if paper2_meta else 'None indexed'}
                 f"\n\nCV EMPHASIS:\n{cv_advice}"
             )
 
-            # Tab 2: Email_Drafts 15-Column CRM Schema (Cols A to O)
+            # Tab 2: Email_Drafts 16-Column CRM Schema (Cols A to P)
             inst_dept = f"{institution} | {dept}"
             draft_row = [
                 today_str,                              # Col A: Date Drafted
@@ -297,13 +308,14 @@ Verified PI Paper 2: {paper2_meta if paper2_meta else 'None indexed'}
                 inst_dept,                              # Col F: Institution & Dept
                 "DRAFT",                                # Col G: Dispatch Status (DRAFT / SENT)
                 "No Reply",                             # Col H: PI Reply Status
-                "",                                     # Col I: Reply Summary / Notes
+                checklist_text,                         # Col I: Reply Summary / Notes (Pre-send checklist & structure tag)
                 "",                                     # Col J: F1 Due
                 "",                                     # Col K: F2 Due
                 deadline,                               # Col L: Application Deadline & Reqs (Carried from Tab 1 Col J)
                 portal_link,                            # Col M: Dept / Portal Link (Carried from Tab 1 Col F)
                 profile_url,                            # Col N: Direct Profile URL (Carried from Tab 1 Col M)
-                today_str                               # Col O: Last Contact Date
+                today_str,                              # Col O: Last Contact Date
+                ""                                      # Col P: Snooze Until Date
             ]
 
             try:
