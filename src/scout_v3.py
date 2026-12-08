@@ -22,6 +22,11 @@ import xml.etree.ElementTree as ET
 from typing import List, Dict, Any, Tuple, Optional
 import requests
 
+try:
+    from bs4 import BeautifulSoup
+except ImportError:
+    BeautifulSoup = None
+
 if sys.platform == "win32" and not getattr(sys.stdout, "_is_utf8_wrapped", False):
     try:
         sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
@@ -99,7 +104,7 @@ WET_LAB_NEGATIVE_PATTERNS = [
     r"\bwestern blot\w*\b",
     r"\bbiops\w*\b",
     r"\bnursing\b",
-    r"\bsurgical resection\b",
+    r"\bsurg(?:ery|ical|eon)\b",
     r"\bin vitro\b",
     r"\bin vivo assay\b",
     r"\bclinical trial phase\b",
@@ -112,7 +117,18 @@ WET_LAB_NEGATIVE_PATTERNS = [
     r"\belisa\b",
     r"\bpathological stage\b",
     r"\bmetastasis histology\b",
-    r"\bpostoperative\b"
+    r"\bpostoperative\b",
+    r"\bpolytrauma\b",
+    r"\borthopa?edic\b",
+    r"\brandomized controlled trial\b",
+    r"\bretrospective cohort\b",
+    r"\bcase[- ]control study\b",
+    r"\bcross[- ]sectional survey\b",
+    r"\bmeta[- ]analysis\b",
+    r"\bclinical outcome\w*\b",
+    r"\bpatient survival\b",
+    r"\bgenomic sequencing\b",
+    r"\brna[- ]seq\b"
 ]
 
 MATH_POSITIVE_OVERRIDE_PATTERNS = [
@@ -135,23 +151,53 @@ MATH_POSITIVE_OVERRIDE_PATTERNS = [
     r"\bcaputo\b",
     r"\bfractional\b",
     r"\bseir\b",
-    r"\bsir model\b"
+    r"\bsir model\b",
+    r"\bseiqr\b",
+    r"\bsirs?\b",
+    r"\bepidemic model\w*\b",
+    r"\bepidemiological model\w*\b",
+    r"\binfectious disease model\w*\b",
+    r"\bmathematical biology\b",
+    r"\bbiomathematics\b",
+    r"\binverse problem\w*\b",
+    r"\bpredator[- ]prey\b",
+    r"\bharvesting model\w*\b",
+    r"\bpopulation dynamics\b",
+    r"\bstochastic epidemic\w*\b",
+    r"\bdelay differential\b",
+    r"\bdata assimilation\b",
+    r"\bbayesian inference\b",
+    r"\btransmission dynamics\b",
+    r"\bcarrying capacity\b",
+    r"\ballee effect\b",
+    r"\bhop[f] bifurcation\b",
+    r"\bsciml\b",
+    r"\bphysics[- ]informed\b",
+    r"\bnumerical (?:analysis|method|simulation|solver)\w*\b"
 ]
 
 
 def passes_hard_negative_filter(title: str, abstract: str = "") -> Tuple[bool, str]:
     """
-    Rejects wet-lab, histopathology, surgery, nursing, qualitative sociology
-    UNLESS explicit mathematical modeling, dynamical systems, or computational equations are present.
+    Two-way biomathematics ontology gate:
+    1. Rejects wet-lab, histopathology, surgery, nursing, clinical/cohort surveys
+       unless at least 2 distinct mathematical modeling terms are present.
+    2. Even without negative matches, requires at least 1 mathematical modeling term
+       in the title or abstract.
     """
     combined = f"{title} {abstract}".lower()
-    for neg in WET_LAB_NEGATIVE_PATTERNS:
-        if re.search(neg, combined):
-            # Check for math positive override
-            override = any(re.search(pos, combined) for pos in MATH_POSITIVE_OVERRIDE_PATTERNS)
-            if not override:
-                return False, f"Matched wet-lab pattern '{neg}' with zero mathematical modeling terms."
-    return True, "Passed"
+    math_hits = sum(1 for pos in MATH_POSITIVE_OVERRIDE_PATTERNS if re.search(pos, combined))
+    neg_hit = next((neg for neg in WET_LAB_NEGATIVE_PATTERNS if re.search(neg, combined)), None)
+
+    if neg_hit:
+        if math_hits >= 2:
+            return True, f"Passed (math_hits={math_hits})"
+        return False, f"Matched negative pattern '{neg_hit}' with insufficient math modeling terms ({math_hits})"
+
+    if math_hits == 0:
+        return False, "Zero mathematical/biomathematical modeling terms found in title/abstract"
+
+    return True, f"Passed (math_hits={math_hits})"
 
 
 def resolve_direct_profile_url(orcid: str = "", author_id: str = "", homepage: str = "", prof_name: str = "", inst: str = "") -> str:
@@ -451,7 +497,8 @@ class ScoutV3Guarded:
                         "opportunity_title": f"PI Research Match: {title[:90]}",
                         "posting_link": posting_link,
                         "author_id": author_id,
-                        "raw_context": f"Lead discovered via OpenAlex ({cluster_cfg['name']}). Paper: '{title}' ({work.get('publication_date', '')}). Country: {country_code}. Abstract: {abstract[:250]}",
+                        "raw_context": f"Lead discovered via OpenAlex ({cluster_cfg['name']}). Paper: '{title}' ({work.get('publication_date', '')}). Country: {country_code}. Abstract: {abstract[:1200]}",
+                        "clean_abstract": abstract[:1200],
                         "source_name": f"OpenAlex [{cluster_key}]",
                         "query_used": query[:100],
                         "lead_type": "Proactive PI Match"
@@ -517,6 +564,7 @@ class ScoutV3Guarded:
                         "posting_link": posting_link,
                         "orcid": orcid,
                         "raw_context": f"Lead discovered via Crossref ({cluster_cfg['name']}). Paper: '{title}'. Journal: {it.get('container-title', [''])[0]}.",
+                        "clean_abstract": "",
                         "source_name": f"Crossref [{cluster_key}]",
                         "query_used": query[:100],
                         "lead_type": "Recent Paper PI"
@@ -570,6 +618,7 @@ class ScoutV3Guarded:
                         "opportunity_title": f"arXiv Pre-print: {title[:90]}",
                         "posting_link": arxiv_link,
                         "raw_context": f"Discovered via arXiv ({cluster_cfg['name']}). Title: '{title}'. Abstract: {summary[:250]}",
+                        "clean_abstract": summary,
                         "source_name": f"arXiv [{cluster_key}]",
                         "query_used": query[:100],
                         "lead_type": "arXiv PI Match"
@@ -631,6 +680,34 @@ class ScoutV3Guarded:
     # --------------------------------------------------------------------------
     # SOURCE 5: PH.D. PORTALS VIA GOOGLE CSE
     # --------------------------------------------------------------------------
+    @staticmethod
+    def _fetch_posting_full_text(url: str) -> str:
+        """Fetches posting HTML and extracts clean visible text (up to 4000 chars)."""
+        if not url or not str(url).startswith("http"):
+            return ""
+        try:
+            resp = requests.get(url, headers=ScoutVerifier.HEADERS, timeout=6)
+            if resp.status_code != 200 or not resp.text:
+                return ""
+            html = resp.text
+            if BeautifulSoup is not None:
+                soup = BeautifulSoup(html, "html.parser")
+                for tag in soup(["script", "style", "nav", "header", "footer"]):
+                    tag.decompose()
+                text = soup.get_text(separator=" ")
+            else:
+                cleaned = re.sub(
+                    r"<(script|style|nav|header|footer)\b[^>]*>[\s\S]*?</\1>",
+                    " ",
+                    html,
+                    flags=re.I,
+                )
+                text = re.sub(r"<[^>]+>", " ", cleaned)
+            text = re.sub(r"\s+", " ", text).strip()
+            return text[:4000]
+        except Exception:
+            return ""
+
     def _discover_via_google_cse(self) -> List[Dict[str, str]]:
         if not GOOGLE_CSE_API_KEY or not GOOGLE_CSE_CX:
             return []
@@ -645,11 +722,15 @@ class ScoutV3Guarded:
                 resp = requests.get(url, timeout=10)
                 if resp.status_code == 200:
                     for item in resp.json().get("items", []):
+                        link = sanitize_input(item.get("link", ""), max_len=300)
+                        snippet = sanitize_input(item.get("snippet", ""), max_len=400)
+                        page_text = self._fetch_posting_full_text(link) or snippet
                         raw_items.append({
                             "title": sanitize_input(item.get("title", ""), max_len=200),
-                            "link": sanitize_input(item.get("link", ""), max_len=300),
-                            "snippet": sanitize_input(item.get("snippet", ""), max_len=400),
-                            "source": "LinkedIn" if "linkedin.com" in item.get("link", "") else "PhD Portal"
+                            "link": link,
+                            "snippet": snippet,
+                            "page_text": page_text,
+                            "source": "LinkedIn" if "linkedin.com" in link else "PhD Portal"
                         })
             except Exception:
                 pass
@@ -876,6 +957,28 @@ Return JSON in this exact structure:
                 "email": ""
             }
 
+    @staticmethod
+    def _passes_rubric_gates(eval_res: Dict[str, Any]) -> Tuple[bool, str]:
+        """Enforces multiplicative rubric hard gates across required fit dimensions."""
+        total = int(eval_res.get("total_score", 0))
+        df = int(eval_res.get("direct_fit", 0))
+        mo = int(eval_res.get("methodological_overlap", 0))
+        sf = int(eval_res.get("supervision_funding_signal", 0))
+
+        failures = []
+        if total < 6:
+            failures.append(f"total_score={total}<6")
+        if df < 2:
+            failures.append(f"direct_fit={df}<2")
+        if mo < 1:
+            failures.append(f"methodological_overlap={mo}<1")
+        if sf < 1:
+            failures.append(f"supervision_funding_signal={sf}<1")
+
+        if failures:
+            return False, ", ".join(failures)
+        return True, "Passed"
+
     # --------------------------------------------------------------------------
     # RUN PIPELINE
     # --------------------------------------------------------------------------
@@ -922,7 +1025,7 @@ Return JSON in this exact structure:
                     if isinstance(extracted, list):
                         for item in extracted:
                             if isinstance(item, dict) and item.get("prof_name"):
-                                cand = {k: sanitize_input(v, max_len=300) for k, v in item.items()}
+                                cand = {k: sanitize_input(v, max_len=1200 if k == "raw_context" else 300) for k, v in item.items()}
                                 cand["source_name"] = "PhD Portal (CSE)"
                                 cand["query_used"] = "Portal Search Queries"
                                 cand["lead_type"] = "Funded PhD Portal Listing"
@@ -976,10 +1079,18 @@ Return JSON in this exact structure:
                (validated_email and validated_email in existing_emails):
                 continue
 
-            # Hard Negative Filter on Title & Context
+            # Hard Negative Filter on Title & Clean Abstract / Context (strip cluster labels to prevent spoofing)
             title = cand.get("opportunity_title", "")
-            context = cand.get("raw_context", "")
-            passed_filter, neg_reason = passes_hard_negative_filter(title, context)
+            if "clean_abstract" in cand:
+                filter_text = cand.get("clean_abstract") or ""
+            else:
+                filter_text = re.sub(
+                    r"^(?:Lead\s+)?discovered via .*?\)\.\s*",
+                    "",
+                    cand.get("raw_context", ""),
+                    flags=re.I,
+                )
+            passed_filter, neg_reason = passes_hard_negative_filter(title, filter_text)
             if not is_manual and not passed_filter:
                 print(f"[FILTER] Discarded {prof_name} ({title}): {neg_reason}")
                 continue
@@ -997,9 +1108,10 @@ Return JSON in this exact structure:
             eval_res = self._evaluate_compatibility_4d(prof_name, cand, papers, recent_count)
             total_score = eval_res["total_score"]
 
-            # Filter threshold: minimum score 6/10 unless warm lead or manual drop
-            if not is_manual and total_score < 6:
-                print(f"[SCORE] Discarded {prof_name} ({total_score}/10 below threshold)")
+            # Multiplicative rubric hard gates unless warm lead or manual drop
+            passes_gates, gate_reason = self._passes_rubric_gates(eval_res)
+            if not is_manual and not passes_gates:
+                print(f"[GATE] Discarded {prof_name} ({total_score}/10): {gate_reason}")
                 continue
 
             if not validated_email and eval_res.get("email"):
