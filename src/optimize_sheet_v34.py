@@ -32,6 +32,7 @@ if CURRENT_DIR not in sys.path:
 from cloud_shared_core import (
     SPREADSHEET_ID,
     GoogleWorkspaceClient,
+    HeaderMap,
     sanitize_for_sheet
 )
 
@@ -64,7 +65,7 @@ STANDARD_TAB_WIDTHS = {
     "Archive_History": [
         (0, 1, 110), (1, 2, 180), (2, 3, 220), (3, 4, 260), (4, 5, 340),
         (5, 6, 220), (6, 7, 120), (7, 8, 120), (8, 9, 340), (9, 10, 110),
-        (10, 11, 110), (11, 12, 130), (12, 13, 180), (13, 14, 180), (14, 15, 110)
+        (10, 11, 110), (11, 12, 130), (12, 13, 180), (13, 14, 180), (14, 15, 110), (15, 16, 110)
     ],
     "Scraped_Leads": [
         (0, 1, 110),   # Col A: Date Found
@@ -83,7 +84,7 @@ STANDARD_TAB_WIDTHS = {
     ],
     "Literature_Radar": [
         (0, 1, 110), (1, 2, 240), (2, 3, 200), (3, 4, 160), (4, 5, 110),
-        (5, 6, 220), (6, 7, 140), (7, 8, 260), (8, 9, 280), (9, 10, 120)
+        (5, 6, 220), (6, 7, 140), (7, 8, 260), (8, 9, 280), (9, 10, 120), (10, 11, 340)
     ],
     "Manual_Ingest": [
         (0, 1, 130), (1, 2, 450), (2, 3, 220)
@@ -427,17 +428,19 @@ class SheetContrastOptimizerV34:
             if not rows or len(rows) <= 1:
                 continue
 
+            hmap = HeaderMap(tab_name, rows[0])
+            notes_col_letter = hmap.col_letter("notes")
             updates = []
             for idx, r in enumerate(rows[1:], start=2):
-                if len(r) < 2 or not str(r[1]).strip():
+                prof = hmap.get(r, "pi_name")
+                if not prof:
                     continue
 
-                prof = str(r[1]).strip()
-                email = str(r[2]).strip() if len(r) > 2 else ""
-                inst = str(r[5]).strip() if len(r) > 5 else ""
-                status = str(r[7]).strip() if len(r) > 7 else "No Reply"
-                notes = str(r[8]).strip() if len(r) > 8 else ""
-                deadline = str(r[11]).strip() if len(r) > 11 else "Rolling"
+                email = hmap.get(r, "email")
+                inst = hmap.get(r, "inst_dept")
+                status = hmap.get(r, "reply_status", "No Reply")
+                notes = hmap.get(r, "notes")
+                deadline = hmap.get(r, "deadline", "Rolling")
 
                 country = extract_country(inst, email)
                 priority = extract_priority(status, notes, deadline)
@@ -451,7 +454,7 @@ class SheetContrastOptimizerV34:
                 stats["funding"][funding] = stats["funding"].get(funding, 0) + 1
 
                 updates.append({
-                    "range": f"{tab_name}!I{idx}",
+                    "range": f"{tab_name}!{notes_col_letter}{idx}",
                     "values": [[final_notes]]
                 })
 

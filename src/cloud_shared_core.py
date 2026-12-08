@@ -315,6 +315,102 @@ def _find_env_val(key: str, default: str = "") -> str:
     return default
 
 
+_CACHED_SCHEMA: Optional[Dict[str, Any]] = None
+
+
+def load_schema() -> Dict[str, Any]:
+    """Loads and caches the canonical 5-tab schema from src/schema.json."""
+    global _CACHED_SCHEMA
+    if _CACHED_SCHEMA is None:
+        schema_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema.json")
+        with open(schema_path, "r", encoding="utf-8") as f:
+            _CACHED_SCHEMA = json.load(f)
+    return _CACHED_SCHEMA
+
+
+def col_index_to_letter(idx: int) -> str:
+    """Converts a 0-based column index to an A1-notation column letter (0 -> A, 15 -> P, 26 -> AA)."""
+    if idx < 0:
+        raise ValueError(f"Column index must be non-negative, got {idx}")
+    chars: List[str] = []
+    n = idx
+    while True:
+        n, rem = divmod(n, 26)
+        chars.append(chr(ord("A") + rem))
+        if n == 0:
+            break
+        n -= 1
+    return "".join(reversed(chars))
+
+
+class HeaderMap:
+    """
+    Header-name and alias resolver against src/schema.json with positional fallback.
+    Prevents hardcoded column index drift when live sheet headers are reordered or aliased.
+    """
+
+    @staticmethod
+    def _normalize_header(h: Any) -> str:
+        return re.sub(r"\s+", " ", str(h or "").strip().lower())
+
+    def __init__(self, tab_name: str, header_row: Optional[List[Any]] = None):
+        schema = load_schema()
+        tabs = schema.get("tabs", {})
+        if tab_name not in tabs:
+            raise KeyError(f"Unknown tab '{tab_name}' in schema.json")
+
+        self.tab_name = tab_name
+        self._columns = sorted(tabs[tab_name]["columns"], key=lambda c: c["index"])
+        self._headers = [col["header"] for col in self._columns]
+
+        alias_to_key: Dict[str, str] = {}
+        for col in self._columns:
+            key = col["key"]
+            alias_to_key[self._normalize_header(col["header"])] = key
+            for alias in col.get("aliases", []):
+                alias_to_key[self._normalize_header(alias)] = key
+
+        self._map: Dict[str, int] = {}
+        if header_row:
+            for pos, cell in enumerate(header_row):
+                norm = self._normalize_header(cell)
+                if norm in alias_to_key:
+                    key = alias_to_key[norm]
+                    if key not in self._map:
+                        self._map[key] = pos
+
+        for col in self._columns:
+            if col["key"] not in self._map:
+                self._map[col["key"]] = col["index"]
+
+    def idx(self, key: str) -> int:
+        if key not in self._map:
+            raise KeyError(f"Unknown column key '{key}' for tab '{self.tab_name}'")
+        return self._map[key]
+
+    def col_num(self, key: str) -> int:
+        return self.idx(key) + 1
+
+    def col_letter(self, key: str) -> str:
+        return col_index_to_letter(self.idx(key))
+
+    def get(self, row: List[Any], key: str, default: str = "") -> str:
+        i = self.idx(key)
+        if row is None or i < 0 or i >= len(row):
+            return default
+        val = row[i]
+        if val is None:
+            return default
+        s = str(val).strip()
+        return s if s else default
+
+    def width(self) -> int:
+        return len(self._columns)
+
+    def headers(self) -> List[str]:
+        return list(self._headers)
+
+
 class GoogleWorkspaceClient:
     """
     Manages spreadsheet tabs securely with least-privilege spreadsheets scope:
@@ -394,32 +490,10 @@ class GoogleWorkspaceClient:
 
     def ensure_three_tabs(self) -> None:
         """Guarantees Scraped_Leads, Email_Drafts, Literature_Radar, Archive_History, and Manual_Ingest tabs exist with exact schema."""
+        schema = load_schema()
         tab_headers = {
-            "Scraped_Leads": [
-                "Date Found", "PI Name", "Institution", "Department", "Opportunity Title",
-                "Posting Link", "OpenAlex Verified Paper 1 & DOI", "OpenAlex Verified Paper 2 & DOI",
-                "Fit Score", "Deadline", "Status", "Verified Email", "Direct Profile URL"
-            ],
-            "Email_Drafts": [
-                "Date Drafted", "PI Name", "Email", "Subject Line", "Full Email Body",
-                "Institution & Dept", "Dispatch Status", "PI Reply Status",
-                "Reply Summary / Notes", "F1 Due", "F2 Due", "Application Deadline & Reqs",
-                "Dept / Portal Link", "Direct Profile URL", "Last Contact Date", "Snooze Until Date"
-            ],
-            "Literature_Radar": [
-                "Week Date", "Paper Title", "Authors & Institution", "Journal / Venue",
-                "Publication Date", "Verified DOI / Link", "Sub-Field Tag",
-                "Key Methodology", "Research Gap & Mix Idea", "Lead Potential", "Abstract / Personal Notes"
-            ],
-            "Archive_History": [
-                "Date Drafted", "PI Name", "Email", "Subject Line", "Full Email Body",
-                "Institution & Dept", "Dispatch Status", "PI Reply Status",
-                "Reply Summary / Notes", "F1 Due", "F2 Due", "Application Deadline & Reqs",
-                "Dept / Portal Link", "Direct Profile URL", "Last Contact Date"
-            ],
-            "Manual_Ingest": [
-                "Timestamp", "Raw Paste / Lead Context", "Notes"
-            ]
+            tab_name: [col["header"] for col in sorted(tab_cfg["columns"], key=lambda c: c["index"])]
+            for tab_name, tab_cfg in schema.get("tabs", {}).items()
         }
 
         if self.sheets:

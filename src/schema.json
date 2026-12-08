@@ -1,0 +1,84 @@
+{
+  "version": "3.7",
+  "tabs": {
+    "Scraped_Leads": {
+      "columns": [
+        {"index": 0, "key": "date_found", "header": "Date Found", "aliases": []},
+        {"index": 1, "key": "pi_name", "header": "PI Name", "aliases": []},
+        {"index": 2, "key": "institution", "header": "Institution", "aliases": []},
+        {"index": 3, "key": "department", "header": "Department", "aliases": []},
+        {"index": 4, "key": "opportunity_title", "header": "Opportunity Title", "aliases": []},
+        {"index": 5, "key": "posting_link", "header": "Posting Link", "aliases": []},
+        {"index": 6, "key": "paper_1", "header": "OpenAlex Verified Paper 1 & DOI", "aliases": ["Paper 1 & DOI"]},
+        {"index": 7, "key": "paper_2", "header": "OpenAlex Verified Paper 2 & DOI", "aliases": ["Paper 2 & DOI"]},
+        {"index": 8, "key": "fit_score", "header": "Fit Score", "aliases": []},
+        {"index": 9, "key": "deadline", "header": "Deadline", "aliases": []},
+        {"index": 10, "key": "status", "header": "Status", "aliases": ["Decision", "Decision / Status"]},
+        {"index": 11, "key": "email", "header": "Verified Email", "aliases": ["Email"]},
+        {"index": 12, "key": "profile_url", "header": "Direct Profile URL", "aliases": ["Profile URL"]}
+      ]
+    },
+    "Email_Drafts": {
+      "columns": [
+        {"index": 0, "key": "date_drafted", "header": "Date Drafted", "aliases": []},
+        {"index": 1, "key": "pi_name", "header": "PI Name", "aliases": []},
+        {"index": 2, "key": "email", "header": "Email", "aliases": []},
+        {"index": 3, "key": "subject", "header": "Subject Line", "aliases": []},
+        {"index": 4, "key": "body", "header": "Full Email Body", "aliases": []},
+        {"index": 5, "key": "inst_dept", "header": "Institution & Dept", "aliases": ["Pre-Send Checklist & CV Advice"]},
+        {"index": 6, "key": "dispatch_status", "header": "Dispatch Status", "aliases": ["Dispatch Status (DRAFT / SENT)"]},
+        {"index": 7, "key": "reply_status", "header": "PI Reply Status", "aliases": []},
+        {"index": 8, "key": "notes", "header": "Reply Summary / Notes", "aliases": []},
+        {"index": 9, "key": "f1_due", "header": "F1 Due", "aliases": []},
+        {"index": 10, "key": "f2_due", "header": "F2 Due", "aliases": []},
+        {"index": 11, "key": "deadline", "header": "Application Deadline & Reqs", "aliases": ["Application Deadline"]},
+        {"index": 12, "key": "portal_link", "header": "Dept / Portal Link", "aliases": ["Portal Link"]},
+        {"index": 13, "key": "profile_url", "header": "Direct Profile URL", "aliases": ["Profile URL"]},
+        {"index": 14, "key": "last_contact", "header": "Last Contact Date", "aliases": []},
+        {"index": 15, "key": "snooze_until", "header": "Snooze Until Date", "aliases": []}
+      ]
+    },
+    "Literature_Radar": {
+      "columns": [
+        {"index": 0, "key": "week_date", "header": "Week Date", "aliases": []},
+        {"index": 1, "key": "paper_title", "header": "Paper Title", "aliases": []},
+        {"index": 2, "key": "authors_inst", "header": "Authors & Institution", "aliases": []},
+        {"index": 3, "key": "venue", "header": "Journal / Venue", "aliases": []},
+        {"index": 4, "key": "pub_date", "header": "Publication Date", "aliases": []},
+        {"index": 5, "key": "doi", "header": "Verified DOI / Link", "aliases": []},
+        {"index": 6, "key": "subfield_tag", "header": "Sub-Field Tag", "aliases": []},
+        {"index": 7, "key": "key_methodology", "header": "Key Methodology", "aliases": []},
+        {"index": 8, "key": "mix_idea", "header": "Research Gap & Mix Idea", "aliases": []},
+        {"index": 9, "key": "lead_potential", "header": "Lead Potential", "aliases": []},
+        {"index": 10, "key": "abstract_notes", "header": "Abstract / Personal Notes", "aliases": ["Abstract"]}
+      ]
+    },
+    "Archive_History": {
+      "columns": [
+        {"index": 0, "key": "date_drafted", "header": "Date Drafted", "aliases": []},
+        {"index": 1, "key": "pi_name", "header": "PI Name", "aliases": []},
+        {"index": 2, "key": "email", "header": "Email", "aliases": []},
+        {"index": 3, "key": "subject", "header": "Subject Line", "aliases": []},
+        {"index": 4, "key": "body", "header": "Full Email Body", "aliases": []},
+        {"index": 5, "key": "inst_dept", "header": "Institution & Dept", "aliases": ["Pre-Send Checklist & CV Advice"]},
+        {"index": 6, "key": "dispatch_status", "header": "Dispatch Status", "aliases": ["Dispatch Status (DRAFT / SENT)"]},
+        {"index": 7, "key": "reply_status", "header": "PI Reply Status", "aliases": []},
+        {"index": 8, "key": "notes", "header": "Reply Summary / Notes", "aliases": []},
+        {"index": 9, "key": "f1_due", "header": "F1 Due", "aliases": []},
+        {"index": 10, "key": "f2_due", "header": "F2 Due", "aliases": []},
+        {"index": 11, "key": "deadline", "header": "Application Deadline & Reqs", "aliases": ["Application Deadline"]},
+        {"index": 12, "key": "portal_link", "header": "Dept / Portal Link", "aliases": ["Portal Link"]},
+        {"index": 13, "key": "profile_url", "header": "Direct Profile URL", "aliases": ["Profile URL"]},
+        {"index": 14, "key": "last_contact", "header": "Last Contact Date", "aliases": []},
+        {"index": 15, "key": "snooze_until", "header": "Snooze Until Date", "aliases": []}
+      ]
+    },
+    "Manual_Ingest": {
+      "columns": [
+        {"index": 0, "key": "timestamp", "header": "Timestamp", "aliases": []},
+        {"index": 1, "key": "raw_context", "header": "Raw Paste / Lead Context", "aliases": []},
+        {"index": 2, "key": "notes", "header": "Notes", "aliases": ["Status"]}
+      ]
+    }
+  }
+}

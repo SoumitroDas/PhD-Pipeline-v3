@@ -13,6 +13,135 @@
 const SHEET_ID = PropertiesService.getScriptProperties().getProperty("SHEET_ID") || "YOUR_SHEET_ID_HERE";
 const BACKEND_VERSION = "v3.7";
 
+const SCHEMA_TAB_HEADERS = {
+  Scraped_Leads: [
+    "Date Found", "PI Name", "Institution", "Department", "Opportunity Title",
+    "Posting Link", "OpenAlex Verified Paper 1 & DOI", "OpenAlex Verified Paper 2 & DOI",
+    "Fit Score", "Deadline", "Status", "Verified Email", "Direct Profile URL"
+  ],
+  Email_Drafts: [
+    "Date Drafted", "PI Name", "Email", "Subject Line", "Full Email Body",
+    "Institution & Dept", "Dispatch Status", "PI Reply Status",
+    "Reply Summary / Notes", "F1 Due", "F2 Due", "Application Deadline & Reqs",
+    "Dept / Portal Link", "Direct Profile URL", "Last Contact Date", "Snooze Until Date"
+  ],
+  Literature_Radar: [
+    "Week Date", "Paper Title", "Authors & Institution", "Journal / Venue",
+    "Publication Date", "Verified DOI / Link", "Sub-Field Tag",
+    "Key Methodology", "Research Gap & Mix Idea", "Lead Potential", "Abstract / Personal Notes"
+  ],
+  Archive_History: [
+    "Date Drafted", "PI Name", "Email", "Subject Line", "Full Email Body",
+    "Institution & Dept", "Dispatch Status", "PI Reply Status",
+    "Reply Summary / Notes", "F1 Due", "F2 Due", "Application Deadline & Reqs",
+    "Dept / Portal Link", "Direct Profile URL", "Last Contact Date", "Snooze Until Date"
+  ],
+  Manual_Ingest: [
+    "Timestamp", "Raw Paste / Lead Context", "Notes"
+  ]
+};
+
+const SCHEMA_ALIASES = {
+  Scraped_Leads: {
+    "date found": "date_found",
+    "pi name": "pi_name",
+    "institution": "institution",
+    "department": "department",
+    "opportunity title": "opportunity_title",
+    "posting link": "posting_link",
+    "openalex verified paper 1 & doi": "paper_1",
+    "paper 1 & doi": "paper_1",
+    "openalex verified paper 2 & doi": "paper_2",
+    "paper 2 & doi": "paper_2",
+    "fit score": "fit_score",
+    "deadline": "deadline",
+    "status": "status",
+    "decision": "status",
+    "decision / status": "status",
+    "verified email": "email",
+    "email": "email",
+    "direct profile url": "profile_url",
+    "profile url": "profile_url"
+  },
+  Email_Drafts: {
+    "date drafted": "date_drafted",
+    "pi name": "pi_name",
+    "email": "email",
+    "subject line": "subject",
+    "full email body": "body",
+    "institution & dept": "inst_dept",
+    "pre-send checklist & cv advice": "inst_dept",
+    "dispatch status": "dispatch_status",
+    "dispatch status (draft / sent)": "dispatch_status",
+    "pi reply status": "reply_status",
+    "reply summary / notes": "notes",
+    "f1 due": "f1_due",
+    "f2 due": "f2_due",
+    "application deadline & reqs": "deadline",
+    "application deadline": "deadline",
+    "dept / portal link": "portal_link",
+    "portal link": "portal_link",
+    "direct profile url": "profile_url",
+    "profile url": "profile_url",
+    "last contact date": "last_contact",
+    "snooze until date": "snooze_until"
+  },
+  Literature_Radar: {
+    "week date": "week_date",
+    "paper title": "paper_title",
+    "authors & institution": "authors_inst",
+    "journal / venue": "venue",
+    "publication date": "pub_date",
+    "verified doi / link": "doi",
+    "sub-field tag": "subfield_tag",
+    "key methodology": "key_methodology",
+    "research gap & mix idea": "mix_idea",
+    "lead potential": "lead_potential",
+    "abstract / personal notes": "abstract_notes",
+    "abstract": "abstract_notes"
+  },
+  Manual_Ingest: {
+    "timestamp": "timestamp",
+    "raw paste / lead context": "raw_context",
+    "notes": "notes",
+    "status": "notes"
+  }
+};
+SCHEMA_ALIASES.Archive_History = SCHEMA_ALIASES.Email_Drafts;
+
+const SCHEMA_DEFAULT_INDEX = {
+  Scraped_Leads: { date_found: 0, pi_name: 1, institution: 2, department: 3, opportunity_title: 4, posting_link: 5, paper_1: 6, paper_2: 7, fit_score: 8, deadline: 9, status: 10, email: 11, profile_url: 12 },
+  Email_Drafts: { date_drafted: 0, pi_name: 1, email: 2, subject: 3, body: 4, inst_dept: 5, dispatch_status: 6, reply_status: 7, notes: 8, f1_due: 9, f2_due: 10, deadline: 11, portal_link: 12, profile_url: 13, last_contact: 14, snooze_until: 15 },
+  Literature_Radar: { week_date: 0, paper_title: 1, authors_inst: 2, venue: 3, pub_date: 4, doi: 5, subfield_tag: 6, key_methodology: 7, mix_idea: 8, lead_potential: 9, abstract_notes: 10 },
+  Manual_Ingest: { timestamp: 0, raw_context: 1, notes: 2 }
+};
+SCHEMA_DEFAULT_INDEX.Archive_History = SCHEMA_DEFAULT_INDEX.Email_Drafts;
+
+function buildColMap(headerRow, tabName) {
+  const canonicalTab = /scraped/i.test(tabName) ? "Scraped_Leads"
+    : (/archive/i.test(tabName) ? "Archive_History"
+    : (/radar/i.test(tabName) ? "Literature_Radar"
+    : (/ingest|manual/i.test(tabName) ? "Manual_Ingest" : "Email_Drafts")));
+  const defaults = SCHEMA_DEFAULT_INDEX[canonicalTab] || {};
+  const aliases = SCHEMA_ALIASES[canonicalTab] || {};
+  const colMap = {};
+  for (const k in defaults) {
+    colMap[k] = defaults[k];
+  }
+  if (Array.isArray(headerRow)) {
+    const seen = {};
+    for (let i = 0; i < headerRow.length; i++) {
+      const norm = String(headerRow[i] || "").trim().toLowerCase().replace(/\s+/g, " ");
+      const key = aliases[norm];
+      if (key && !seen[key]) {
+        colMap[key] = i;
+        seen[key] = true;
+      }
+    }
+  }
+  return colMap;
+}
+
 function getStoredSecret() {
   const sp = PropertiesService.getScriptProperties();
   return sp.getProperty("APP_SECRET") || "phd_pipeline_secret_2026";
@@ -1135,7 +1264,7 @@ function doPost(e) {
       return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
     }
 
-    // 16. ACTION: fix_profile_url (Updates Col M for Scraped_Leads, Col N for Email_Drafts/Archive_History)
+    // 16. ACTION: fix_profile_url (Resolves profile_url dynamically via buildColMap with positional fallback)
     if (data.action === "fix_profile_url") {
       const tabName = data.tab || "Email_Drafts";
       const tab = getSheetCaseInsensitive(ss, tabName);
@@ -1143,15 +1272,20 @@ function doPost(e) {
       const row = Number(data.row);
       if (!row || row < 2) throw new Error("Invalid row index");
 
+      const lastCol = Math.max(tab.getLastColumn(), 1);
+      const headerRow = tab.getLastRow() >= 1 ? tab.getRange(1, 1, 1, lastCol).getValues()[0] : [];
+      const colMap = buildColMap(headerRow, tabName);
+
       if (data.expect_prof) {
-        const curProf = String(tab.getRange(row, 2).getValue()).trim();
+        const piCol = (typeof colMap.pi_name === "number" ? colMap.pi_name : 1) + 1;
+        const curProf = String(tab.getRange(row, piCol).getValue()).trim();
         if (curProf && curProf.toLowerCase() !== String(data.expect_prof).trim().toLowerCase()) {
           throw new Error("Row mismatch: expected " + data.expect_prof + " but found " + curProf);
         }
       }
 
-      const isScraped = tabName.toLowerCase().indexOf("scraped") !== -1;
-      const targetCol = isScraped ? 13 : 14; // Col 13 (Col M) for Scraped_Leads, Col 14 (Col N) for Email_Drafts & Archive_History
+      const defaultProfileIdx = tabName.toLowerCase().indexOf("scraped") !== -1 ? 12 : 13;
+      const targetCol = (typeof colMap.profile_url === "number" ? colMap.profile_url : defaultProfileIdx) + 1;
       tab.getRange(row, targetCol).setValue(String(data.profile_url || "").trim());
       return ContentService.createTextOutput(JSON.stringify({ ok: true, row: row, col: targetCol, profile_url: data.profile_url })).setMimeType(ContentService.MimeType.JSON);
     }
@@ -1215,7 +1349,7 @@ function doPost(e) {
       }
 
       if (op === "ensure_tabs") {
-        const headersMap = data.tab_headers || {};
+        const headersMap = Object.assign({}, SCHEMA_TAB_HEADERS, data.tab_headers || {});
         for (const tName in headersMap) {
           let s = getSheetCaseInsensitive(ss, tName) || ss.getSheetByName(tName);
           if (!s) {
