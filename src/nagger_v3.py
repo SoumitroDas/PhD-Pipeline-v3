@@ -241,6 +241,64 @@ class NaggerV3Guarded:
         except Exception as e:
             print(f"[WARN] Failed appending reply to markdown log: {e}")
 
+    @staticmethod
+    def _extract_inbound_reply_text(raw_notes: str) -> str:
+        """Separates genuine inbound professor replies from system-generated notes and outbound logs."""
+        text = str(raw_notes or "").strip()
+        if not text or text in PLACEHOLDERS:
+            return ""
+
+        inbound_lines = []
+        for line in text.splitlines():
+            m = re.match(
+                r"^\s*\[[^\]]*(?:reply received|inbound|from pi|received)[^\]]*\]:\s*(.+)$",
+                line.strip(),
+                re.I,
+            )
+            if m:
+                extracted = m.group(1).strip()
+                if extracted and extracted not in PLACEHOLDERS:
+                    inbound_lines.append(extracted)
+        if inbound_lines:
+            return "\n".join(inbound_lines)
+
+        # Strip outbound manual log lines
+        text = re.sub(
+            r"(?im)^\s*\[[^\]]*(?:sent by me|outbound|follow-up sent)[^\]]*\]:.*$",
+            "",
+            text,
+        )
+
+        # Strip [Priority: Px] and [Structure: Sx] tags and draft checklist blocks
+        text = re.sub(r"\[Priority:\s*P[1-4]\]", "", text, flags=re.I)
+        text = re.sub(
+            r"(?is)(?:\[Structure:\s*S[1-4]\]|PRE-SEND CHECKLIST:)[\s\S]*?CV EMPHASIS:[^\n]*(?:\n(?![ \t]*(?:\n|$|\[))[^\n]*)*",
+            "",
+            text,
+        )
+        text = re.sub(r"\[Structure:\s*S[1-4]\]", "", text, flags=re.I)
+        text = re.sub(r"(?is)PRE-SEND CHECKLIST:[\s\S]*?(?=\n\s*\n|\Z)", "", text)
+        text = re.sub(r"(?is)CV EMPHASIS:[\s\S]*?(?=\n\s*\n|\Z)", "", text)
+        text = re.sub(r"(?im)^\s*⚠\s*(?:AUTO-CHECK FAILED|NOTE):.*$", "", text)
+
+        # Strip 3-part structured compatibility templates and radar conversion tags
+        text = re.sub(
+            r"(?im)^\s*(?:📌|\?\?)?\s*Evidence & Reply Summary:\s*(?:Status:\s*(?:No Reply|Pending)|No Reply(?:\s+logged)?)\b.*$",
+            "",
+            text,
+        )
+        text = re.sub(r"(?im)^\s*(?:🧬|\?\?)?\s*Research Compatibility:.*$", "", text)
+        text = re.sub(r"(?im)^\s*(?:💰|\?\?)?\s*Funding & Admission Pathway:.*$", "", text)
+        text = re.sub(r"(?i)Active outreach monitoring\.?", "", text)
+        text = re.sub(r"(?i)Lead under active tracking\.?", "", text)
+        text = re.sub(r"(?i)Converted from Tab 3 Literature Radar(?:\s*\([^)]*\))?\.?", "", text)
+
+        cleaned_lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        residual = "\n".join(cleaned_lines).strip()
+        if not residual or residual in PLACEHOLDERS or not any(ch.isalnum() for ch in residual):
+            return ""
+        return residual
+
     def run(self) -> None:
         print("=== STARTING NAGGER V3.1 GUARDED (TAB 2 MONITORING) ===")
         if self.dry_run:
@@ -257,27 +315,38 @@ class NaggerV3Guarded:
         today = datetime.date.today()
         existing_log_content = self._get_existing_log_content()
 
+        target_cols = max(16, len(rows[0]) if rows else 16, max((len(r) for r in rows), default=16))
+        end_col = chr(ord('A') + min(target_cols, 26) - 1)
+
         new_replies_detected = 0
         f1_due_today = []
         f2_due_today = []
         rows_to_archive = []
         active_rows_to_keep = []
 
-        for idx, row in enumerate(rows[1:], start=2):
+        for idx, raw_row in enumerate(rows[1:], start=2):
+            row = list(raw_row)
             if len(row) < 7:
+                if any(str(c).strip() for c in row):
+                    while len(row) < target_cols:
+                        row.append("")
+                    active_rows_to_keep.append(row)
                 continue
 
-            prof_name = row[1].strip() if len(row) > 1 else ""
-            dispatch_status = row[6].strip().upper() if len(row) > 6 else ""
-            reply_status = row[7].strip() if len(row) > 7 else ""
-            reply_notes = row[8].strip() if len(row) > 8 else ""
+            prof_name = str(row[1]).strip() if len(row) > 1 else ""
+            dispatch_status = str(row[6]).strip().upper() if len(row) > 6 else ""
+            reply_status = str(row[7]).strip() if len(row) > 7 else ""
+            reply_notes = str(row[8]).strip() if len(row) > 8 else ""
             f1_due_val = row[9] if len(row) > 9 else ""
             f2_due_val = row[10] if len(row) > 10 else ""
+            snooze_date = to_date(row[15]) if len(row) > 15 else None
+            is_snoozed = bool(snooze_date and today < snooze_date)
 
-            # 1. Parse professor reply from Column I
+            # 1. Parse professor reply from Column I (guarded against system notes & outbound logs)
+            inbound_text = self._extract_inbound_reply_text(reply_notes) if dispatch_status == "SENT" else ""
             is_auto = reply_status in {"", "No Reply", "Pending"} or "(auto" in reply_status
-            if reply_notes and reply_notes not in PLACEHOLDERS and is_auto:
-                clean_notes = sanitize_input(reply_notes, max_len=1500, keep_newlines=True)
+            if dispatch_status == "SENT" and inbound_text and inbound_text not in PLACEHOLDERS and is_auto:
+                clean_notes = sanitize_input(inbound_text, max_len=1500, keep_newlines=True)
                 snippet_hash = hashlib.sha256(clean_notes.encode("utf-8")).hexdigest()[:10]
                 hash_tag = f"<!-- HASH: {prof_name.lower()} | {snippet_hash} -->"
 
@@ -308,6 +377,11 @@ Return strictly valid JSON:
                             target_status = parsed_cat
 
                         self.ws.update_cell_range(f"H{idx}", [[target_status]], tab_name="Email_Drafts")
+                        while len(row) < 8:
+                            row.append("")
+                        row[7] = target_status
+                        if target_status == "Positive":
+                            reply_status = target_status
                         new_replies_detected += 1
 
                         CloudNotifier.notify(
@@ -323,8 +397,8 @@ Return strictly valid JSON:
                     except Exception as e:
                         print(f"[WARN] Reply classification failed for {prof_name}: {e}")
 
-            elif reply_notes and reply_notes not in PLACEHOLDERS:
-                clean_notes = sanitize_input(reply_notes, max_len=1500, keep_newlines=True)
+            elif dispatch_status == "SENT" and inbound_text and inbound_text not in PLACEHOLDERS:
+                clean_notes = sanitize_input(inbound_text, max_len=1500, keep_newlines=True)
                 snippet_hash = hashlib.sha256(clean_notes.encode("utf-8")).hexdigest()[:10]
                 hash_tag = f"<!-- HASH: {prof_name.lower()} | {snippet_hash} -->"
                 if hash_tag not in existing_log_content:
@@ -345,34 +419,40 @@ Return strictly valid JSON:
                     f1_str = f1d.isoformat()
                     f2_str = f2d.isoformat()
                     self.ws.update_cell_range(f"J{idx}:K{idx}", [[f1_str, f2_str]], tab_name="Email_Drafts")
+                    while len(row) < 11:
+                        row.append("")
+                    row[9] = f1_str
+                    row[10] = f2_str
                     f1_date, f2_date = f1d, f2d
 
-                # 3-Day Grace Window Check (d <= today <= d + 3 days)
-                if f1_date and (f1_date <= today <= f1_date + datetime.timedelta(days=3)):
-                    f1_due_today.append(f"{prof_name} (F1 Due: {f1_date.isoformat()})")
-                elif f2_date and (f2_date <= today <= f2_date + datetime.timedelta(days=3)):
-                    f2_due_today.append(f"{prof_name} (F2 Due - Final: {f2_date.isoformat()})")
+                # 3-Day Grace Window Check (d <= today <= d + 3 days), skipped while snoozed
+                if not is_snoozed:
+                    if f1_date and (f1_date <= today <= f1_date + datetime.timedelta(days=3)):
+                        f1_due_today.append(f"{prof_name} (F1 Due: {f1_date.isoformat()})")
+                    elif f2_date and (f2_date <= today <= f2_date + datetime.timedelta(days=3)):
+                        f2_due_today.append(f"{prof_name} (F2 Due - Final: {f2_date.isoformat()})")
             else:
                 f2_date = to_date(f2_due_val)
 
             # Auto-Archive Decision:
-            # When an email in Email_Drafts is marked Declined or Bounced
-            # (or completes its F2 cycle without reply), automatically move to Archive_History (Tab 4).
+            # When a SENT email in Email_Drafts is marked Declined or Bounced
+            # (or completes its F2 cycle without reply while not snoozed), automatically move to Archive_History (Tab 4).
             status_lower = reply_status.lower()
             is_declined = any(k in status_lower for k in ("declined", "reject"))
             is_bounced = any(k in status_lower for k in ("bounce", "undeliver", "user unknown", "failed"))
             is_f2_expired = bool(
-                f2_date
+                not is_snoozed
+                and f2_date
                 and today > (f2_date + datetime.timedelta(days=3))
                 and reply_status in {"", "No Reply", "Pending"}
                 and dispatch_status == "SENT"
             )
 
             padded_row = list(row)
-            while len(padded_row) < 15:
+            while len(padded_row) < target_cols:
                 padded_row.append("")
 
-            if is_declined or is_bounced or is_f2_expired:
+            if dispatch_status == "SENT" and (is_declined or is_bounced or is_f2_expired):
                 rows_to_archive.append(padded_row)
             else:
                 active_rows_to_keep.append(padded_row)
@@ -387,16 +467,28 @@ Return strictly valid JSON:
             alert_msg += "\n\nOpen Tab 2 (Email_Drafts) in your sheet or mobile app to review and dispatch."
             CloudNotifier.notify(alert_msg)
 
-        # Auto-Archive Execution
+        # Auto-Archive Execution (Non-destructive write-before-clear 16-column archival)
         if rows_to_archive:
             print(f"[NAGGER V3.1] Auto-archiving {len(rows_to_archive)} closed / expired lead(s) to Tab 4 (Archive_History)...")
             try:
                 self.ws.append_rows(rows_to_archive, tab_name="Archive_History")
-                self.ws.clear_tab("Email_Drafts", keep_header=True)
                 if active_rows_to_keep:
-                    num_cols = len(rows[0]) if rows and len(rows) > 0 else 15
-                    end_col = chr(ord('A') + min(num_cols, 26) - 1)
-                    self.ws.update_cell_range(f"A2:{end_col}{len(active_rows_to_keep)+1}", active_rows_to_keep, tab_name="Email_Drafts")
+                    self.ws.update_cell_range(
+                        f"A2:{end_col}{len(active_rows_to_keep) + 1}",
+                        active_rows_to_keep,
+                        tab_name="Email_Drafts",
+                    )
+                    start_clear = len(active_rows_to_keep) + 2
+                    if start_clear <= len(rows):
+                        trailing_count = len(rows) - start_clear + 1
+                        blank_rows = [[""] * target_cols for _ in range(trailing_count)]
+                        self.ws.update_cell_range(
+                            f"A{start_clear}:{end_col}{len(rows)}",
+                            blank_rows,
+                            tab_name="Email_Drafts",
+                        )
+                else:
+                    self.ws.clear_tab("Email_Drafts", keep_header=True)
                 print(f"[NAGGER V3.1] Successfully moved {len(rows_to_archive)} lead(s) to Archive_History. Active workbench count: {len(active_rows_to_keep)}.")
             except Exception as e:
                 print(f"[NAGGER V3.1 ERROR] Auto-archiving failed: {e}")
