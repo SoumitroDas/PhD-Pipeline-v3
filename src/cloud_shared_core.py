@@ -191,6 +191,14 @@ def get_ranked_gemini_models(api_key: str) -> List[str]:
     return ordered
 
 
+def strip_json_fences(raw: str) -> str:
+    """Removes leading/trailing markdown JSON code fences from LLM responses."""
+    s = str(raw or "").strip()
+    s = re.sub(r"^```(?:json)?\s*\n?", "", s, flags=re.I)
+    s = re.sub(r"\n?```\s*$", "", s)
+    return s.strip()
+
+
 def generate_with_auto_fallback(
     prompt: str,
     system_instruction: str = "",
@@ -202,24 +210,13 @@ def generate_with_auto_fallback(
 ) -> str:
     """
     Self-healing waterfall that tries ranked Gemini models sequentially.
-    Filters out reasoning/thought tokens and falls back to deterministic synthesis if key is missing.
+    Filters out reasoning/thought tokens and raises RuntimeError if key is missing or all models fail.
     """
     global _CACHED_WORKING_MODEL
     key = api_key or GEMINI_API_KEY or os.getenv("GEMINI_API_KEY", "")
 
-    # Graceful fallback to deterministic synthesis if no API key is configured
     if not key:
-        print("[WARN] No GEMINI_API_KEY configured. Falling back to deterministic academic synthesis.")
-        if json_mode:
-            return json.dumps({
-                "key_methodology": "Dynamical systems modeling and differential equations analysis.",
-                "mix_idea": "Extend the proposed compartmental system with Caputo fractional-order memory and PINN parameter estimation against empirical timeseries data.",
-                "lead_potential": "Medium",
-                "direct_fit": {"score": 2, "rationale": "Deterministic profile match for compartmental modeling."},
-                "methodological_overlap": {"score": 2, "rationale": "Deterministic overlap in ODE dynamical systems."},
-                "email_angle": "Focus on Dengue ODE parameter estimation and fractional-order extensions."
-            })
-        return "Deterministic academic synthesis: Applied mathematics, compartmental epidemiological modeling, and PINN parameter estimation."
+        raise RuntimeError("GEMINI_API_KEY is not configured in the environment.")
 
     models = get_ranked_gemini_models(key)
     generation_config: Dict[str, Any] = {
@@ -261,15 +258,6 @@ def generate_with_auto_fallback(
             last_err = f"HTTP {resp.status_code}: {resp.text[:200]}"
         except Exception as e:
             last_err = f"{type(e).__name__}: {str(e)}"
-
-    # If all models failed in the waterfall, attempt deterministic fallback before throwing
-    if json_mode:
-        print(f"[WARN] All Gemini models failed ({last_err}). Falling back to deterministic JSON.")
-        return json.dumps({
-            "key_methodology": "Dynamical systems modeling and differential equations analysis.",
-            "mix_idea": "Extend the proposed compartmental system with Caputo fractional-order memory and PINN parameter estimation against empirical timeseries data.",
-            "lead_potential": "Medium"
-        })
 
     raise RuntimeError(f"All Gemini models failed: {last_err}")
 
