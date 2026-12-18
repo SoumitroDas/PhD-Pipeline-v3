@@ -950,9 +950,94 @@ def check_p3_3_share_target_and_networking() -> Tuple[bool, str]:
     return True, "Android Share Target manifest/SW/parser, 60-90d cooldowns, decline-safe check-in draft, and nagger tag guard passed."
 
 
+def check_dynamic_gemini_and_manual_ingest() -> Tuple[bool, str]:
+    """Verify Hotfix: zero hardcoded Gemini model IDs, dynamic algorithmic ranking in Python & Node, 12k Manual_Ingest, and dynamic test_pipeline Check 2."""
+    code_gs_path = os.path.join(REPO_ROOT, "Code.gs")
+    core_path = os.path.join(REPO_ROOT, "src", "cloud_shared_core.py")
+    pipe_path = os.path.join(REPO_ROOT, "src", "test_pipeline.py")
+
+    code_text = open(code_gs_path, "r", encoding="utf-8").read()
+    core_text = open(core_path, "r", encoding="utf-8").read()
+    pipe_text = open(pipe_path, "r", encoding="utf-8").read()
+
+    # 1. Assert ZERO hardcoded gemini model IDs in Code.gs and src/cloud_shared_core.py
+    hardcoded_re = re.compile(r'["\'](?:models/)?gemini-(?:\d+(?:\.\d+)?|pro|flash|ultra)[^"\']*["\']', re.I)
+    bad_gs = [m for m in hardcoded_re.findall(code_text) if m not in ('"models/gemini-"', "'models/gemini-'")]
+    bad_core = [m for m in hardcoded_re.findall(core_text) if m not in ('"models/gemini-"', "'models/gemini-'")]
+    if bad_gs:
+        return False, f"Hardcoded Gemini model IDs still present in Code.gs: {bad_gs}"
+    if bad_core:
+        return False, f"Hardcoded Gemini model IDs still present in cloud_shared_core.py: {bad_core}"
+
+    # 2. Verify caching & cooldown markers + 12k Manual_Ingest routing in Code.gs
+    for marker in (
+        "discoverBestGeminiModels",
+        "rankDiscoveredGeminiModels_",
+        "GEMINI_DISCOVERED_MODELS",
+        "GEMINI_LAST_WORKING_MODEL",
+        "GEMINI_COOLDOWN_MODELS",
+        "12000",
+        "processManualIngestRow_",
+        "process_pending_manual_ingest",
+    ):
+        if marker not in code_text:
+            return False, f"Code.gs missing required Hotfix marker: {marker}"
+
+    # Verify dynamic test_pipeline Check 2 has no static == 150 assertion
+    if "== 150" in pipe_text:
+        return False, "src/test_pipeline.py still contains hardcoded '== 150' assertion"
+
+    # 3. Python algorithmic ranking & filtering test (mock /v1beta/models payload)
+    from cloud_shared_core import rank_discovered_gemini_models
+
+    mock_models = [
+        {"name": "models/gemini-2.5-flash-tts", "supportedGenerationMethods": ["generateContent"], "description": "Text to speech", "outputTokenLimit": 8192, "inputTokenLimit": 32000},
+        {"name": "models/gemini-2.5-flash-image", "supportedGenerationMethods": ["generateContent"], "description": "Image generation model", "outputTokenLimit": 8192, "inputTokenLimit": 32000},
+        {"name": "models/gemini-2.0-live", "supportedGenerationMethods": ["bidiGenerateContent", "generateContent"], "description": "Realtime Live API", "outputTokenLimit": 8192, "inputTokenLimit": 32000},
+        {"name": "models/embedding-001", "supportedGenerationMethods": ["embedContent"], "description": "Embedding", "outputTokenLimit": 0, "inputTokenLimit": 2048},
+        {"name": "models/gemini-1.5-pro", "supportedGenerationMethods": ["generateContent"], "description": "Deprecated model", "outputTokenLimit": 8192, "inputTokenLimit": 1000000},
+        {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"], "description": "Stable fast general model", "outputTokenLimit": 8192, "inputTokenLimit": 1000000},
+        {"name": "models/gemini-2.5-pro", "supportedGenerationMethods": ["generateContent"], "description": "General reasoning model", "outputTokenLimit": 8192, "inputTokenLimit": 1000000},
+        {"name": "models/gemini-3.0-flash-preview", "supportedGenerationMethods": ["generateContent"], "description": "Preview fast model", "outputTokenLimit": 8192, "inputTokenLimit": 1000000},
+        {"name": "models/gemini-3.0-flash", "supportedGenerationMethods": ["generateContent"], "description": "Newest stable fast model", "outputTokenLimit": 8192, "inputTokenLimit": 1000000},
+        {"name": "models/gemini-3.0-flash-lite", "supportedGenerationMethods": ["generateContent"], "description": "Newest lite model", "outputTokenLimit": 16384, "inputTokenLimit": 1000000},
+    ]
+    py_ranked = rank_discovered_gemini_models(mock_models)
+    expected_top = [
+        "models/gemini-3.0-flash",
+        "models/gemini-3.0-flash-lite",
+        "models/gemini-3.0-flash-preview",
+        "models/gemini-2.5-flash",
+        "models/gemini-2.5-pro",
+    ]
+    if py_ranked != expected_top:
+        return False, f"Python rank_discovered_gemini_models mismatch: expected {expected_top}, got {py_ranked}"
+
+    # 4. Node ranking/filtering parity test on Code.gs rankDiscoveredGeminiModels_
+    node_bin = shutil.which("node")
+    if not node_bin:
+        return False, "Node.js is required for Hotfix ranking parity check"
+
+    eval_script = (
+        "const fs = require('fs'); const vm = require('vm'); const assert = require('assert');"
+        "const code = fs.readFileSync(process.argv[1], 'utf8');"
+        "const sandbox = { PropertiesService: { getScriptProperties: () => ({ getProperty: () => '' }) } };"
+        "vm.runInNewContext(code, sandbox);"
+        f"const mockModels = {json.dumps(mock_models)};"
+        "const ranked = sandbox.rankDiscoveredGeminiModels_(mockModels);"
+        f"assert.strictEqual(JSON.stringify(ranked), JSON.stringify({json.dumps(expected_top)}));"
+        "console.log('Hotfix Node ranking parity OK');"
+    )
+    res = subprocess.run([node_bin, "-e", eval_script, code_gs_path], capture_output=True, text=True, encoding="utf-8")
+    if res.returncode != 0:
+        return False, f"Code.gs Hotfix ranking parity failed: {res.stderr.strip()}"
+
+    return True, "Zero hardcoded Gemini IDs, algorithmic Python/JS discovery ranking, CacheService cooldowns, 12k Manual_Ingest, and dynamic pipeline parity passed."
+
+
 def run_all_contracts() -> bool:
     print("=" * 68)
-    print("  PhD Pipeline v3.8 - Offline Contract & Schema Parity Suite (13 Checks)")
+    print("  PhD Pipeline v3.8 - Offline Contract & Schema Parity Suite (14 Checks)")
     print("=" * 68)
 
     checks = [
@@ -969,6 +1054,7 @@ def run_all_contracts() -> bool:
         ("11. Co-Author Pivots & Interview Defense Sim", check_p3_1_pivots_and_interview_sim),
         ("12. Repro Scaffold, 12-Country KB & Offline SVG Map", check_p3_2_repro_and_funding_map),
         ("13. Android Share Target & 60-90d Networking", check_p3_3_share_target_and_networking),
+        ("14. Dynamic Gemini Discovery, 12k Ingest & Parity", check_dynamic_gemini_and_manual_ingest),
     ]
 
     all_ok = True
@@ -984,7 +1070,7 @@ def run_all_contracts() -> bool:
             all_ok = False
 
     print("\n" + "=" * 68)
-    print("  CONTRACT SUITE SUMMARY: " + ("13/13 PASSED" if all_ok else "FAILED"))
+    print("  CONTRACT SUITE SUMMARY: " + ("14/14 PASSED" if all_ok else "FAILED"))
     print("=" * 68)
     return all_ok
 

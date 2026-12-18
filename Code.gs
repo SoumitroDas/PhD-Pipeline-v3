@@ -219,73 +219,156 @@ function verifyAuth(payload) {
   }
 }
 
-function getRankedGeminiModels(apiKey) {
-  const cache = CacheService.getScriptCache();
-  const cachedWinner = cache.get("BEST_GEMINI_MODEL");
+const GEMINI_CACHE_TTL_SEC = 21600; // 6 hours
+const GEMINI_COOLDOWN_TTL_SEC = 900; // 15 minutes
+const GEMINI_EXCLUDE_RE = /image|tts|live|audio|video|transcribe|embedding|imagen|veo|lyria|nano-banana|omni|robotics|deep-research|aqa|vision|antigravity|computer-use|deprecated/i;
 
-  const defaultPriority = [
-    "models/gemini-3.8-flash",
-    "models/gemini-3.6-flash",
-    "models/gemini-3.5-flash-lite",
-    "models/gemini-3.1-flash-lite",
-    "models/gemini-2.0-flash",
-    "models/gemini-1.5-flash",
-    "models/gemini-1.5-pro"
-  ];
+function rankDiscoveredGeminiModels_(rawModels) {
+  const usable = [];
+  const seen = {};
+  (rawModels || []).forEach(function(m) {
+    if (!m || typeof m !== "object") return;
+    const name = String(m.name || "").trim();
+    const methods = m.supportedGenerationMethods || [];
+    const metaBlob = (name + " " + (m.displayName || "") + " " + (m.description || "")).toLowerCase();
+    if (
+      methods.indexOf("generateContent") !== -1 &&
+      name.indexOf("models/gemini-") === 0 &&
+      !GEMINI_EXCLUDE_RE.test(metaBlob) &&
+      !seen[name]
+    ) {
+      seen[name] = true;
+      const mVer = name.match(/gemini-(\d+(?:\.\d+)?)/i);
+      const ver = mVer ? parseFloat(mVer[1]) : 0;
+      const low = name.toLowerCase();
+      const stable = /(?:preview|exp|experimental)/.test(low) ? 0 : 1;
+      const speed = (low.indexOf("flash") !== -1 && low.indexOf("lite") === -1)
+        ? 3
+        : (low.indexOf("lite") !== -1 ? 2 : ((low.indexOf("pro") !== -1 || low.indexOf("ultra") !== -1) ? 0 : 1));
+      const outLim = Number(m.outputTokenLimit || 0);
+      const inLim = Number(m.inputTokenLimit || 0);
+      usable.push({ name: name, ver: ver, stable: stable, speed: speed, outLim: outLim, inLim: inLim });
+    }
+  });
 
-  let discovered = [];
+  usable.sort(function(a, b) {
+    if (a.ver !== b.ver) return b.ver - a.ver;
+    if (a.stable !== b.stable) return b.stable - a.stable;
+    if (a.speed !== b.speed) return b.speed - a.speed;
+    if (a.outLim !== b.outLim) return b.outLim - a.outLim;
+    return b.inLim - a.inLim;
+  });
+
+  return usable.map(function(u) { return u.name; });
+}
+
+function getGeminiCooldownMap_(cache) {
+  const now = Date.now();
+  const pruned = {};
+  if (!cache) return pruned;
   try {
-    const res = UrlFetchApp.fetch("https://generativelanguage.googleapis.com/v1beta/models?key=" + encodeURIComponent(apiKey), { muteHttpExceptions: true });
-    if (res.getResponseCode() === 200) {
-      const data = JSON.parse(res.getContentText());
-      (data.models || []).forEach(function(m) {
-        const name = m.name || "";
-        const methods = m.supportedGenerationMethods || [];
-        if (
-          methods.indexOf("generateContent") !== -1 &&
-          name.indexOf("models/gemini-") === 0 &&
-          !/embedding|imagen|veo|tts|audio|live|vision|banana|robotics|computer-use/i.test(name)
-        ) {
-          discovered.push(name);
+    const raw = cache.get("GEMINI_COOLDOWN_MODELS");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      for (const k in parsed) {
+        if (Number(parsed[k]) > now) {
+          pruned[k] = Number(parsed[k]);
         }
-      });
-
-      discovered.sort(function(a, b) {
-        const mVerA = a.match(/gemini-(\d+(?:\.\d+)?)/i);
-        const mVerB = b.match(/gemini-(\d+(?:\.\d+)?)/i);
-        const verA = mVerA ? parseFloat(mVerA[1]) : 0;
-        const verB = mVerB ? parseFloat(mVerB[1]) : 0;
-        if (verA !== verB) return verB - verA;
-
-        const tierA = (a.indexOf("-flash") !== -1 && a.indexOf("-flash-lite") === -1) ? 3 : (a.indexOf("flash") !== -1 ? 2 : 1);
-        const tierB = (b.indexOf("-flash") !== -1 && b.indexOf("-flash-lite") === -1) ? 3 : (b.indexOf("flash") !== -1 ? 2 : 1);
-        return tierB - tierA;
-      });
+      }
     }
   } catch (e) {}
+  return pruned;
+}
+
+function markGeminiModelCooldown_(cache, modelName) {
+  if (!cache || !modelName) return;
+  try {
+    const map = getGeminiCooldownMap_(cache);
+    map[modelName] = Date.now() + GEMINI_COOLDOWN_TTL_SEC * 1000;
+    cache.put("GEMINI_COOLDOWN_MODELS", JSON.stringify(map), GEMINI_COOLDOWN_TTL_SEC);
+    const winner = cache.get("GEMINI_LAST_WORKING_MODEL");
+    if (winner === modelName) {
+      cache.remove("GEMINI_LAST_WORKING_MODEL");
+    }
+  } catch (e) {}
+}
+
+function discoverBestGeminiModels(apiKey) {
+  if (!apiKey) return [];
+  const cache = (typeof CacheService !== "undefined") ? CacheService.getScriptCache() : null;
+  const cachedWinner = cache ? cache.get("GEMINI_LAST_WORKING_MODEL") : null;
+  const cooldownMap = getGeminiCooldownMap_(cache);
+
+  let discovered = [];
+  if (cache) {
+    try {
+      const cachedList = cache.get("GEMINI_DISCOVERED_MODELS");
+      if (cachedList) {
+        const arr = JSON.parse(cachedList);
+        if (Array.isArray(arr) && arr.length > 0) discovered = arr;
+      }
+    } catch (e) {}
+  }
+
+  if (discovered.length === 0) {
+    const rawModels = [];
+    let pageToken = "";
+    try {
+      for (let page = 0; page < 5; page++) {
+        let url = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key=" + encodeURIComponent(apiKey);
+        if (pageToken) {
+          url += "&pageToken=" + encodeURIComponent(pageToken);
+        }
+        const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+        if (res.getResponseCode() !== 200) break;
+        const data = JSON.parse(res.getContentText());
+        const chunk = data.models || [];
+        for (let i = 0; i < chunk.length; i++) rawModels.push(chunk[i]);
+        pageToken = String(data.nextPageToken || "").trim();
+        if (!pageToken) break;
+      }
+      discovered = rankDiscoveredGeminiModels_(rawModels);
+      if (cache && discovered.length > 0) {
+        cache.put("GEMINI_DISCOVERED_MODELS", JSON.stringify(discovered), GEMINI_CACHE_TTL_SEC);
+      }
+    } catch (e) {
+      discovered = [];
+    }
+  }
 
   const ordered = [];
-  if (cachedWinner) {
+  if (cachedWinner && !cooldownMap[cachedWinner]) {
     ordered.push(cachedWinner);
   }
-  const combined = discovered.concat(defaultPriority);
-  for (let i = 0; i < combined.length; i++) {
-    const candidate = combined[i];
-    if (ordered.indexOf(candidate) === -1) {
+  for (let i = 0; i < discovered.length; i++) {
+    const candidate = discovered[i];
+    if (!cooldownMap[candidate] && ordered.indexOf(candidate) === -1) {
       ordered.push(candidate);
     }
   }
   return ordered;
 }
 
+function getRankedGeminiModels(apiKey) {
+  return discoverBestGeminiModels(apiKey);
+}
+
 function getWorkingGeminiModels(apiKey) {
-  return getRankedGeminiModels(apiKey);
+  return discoverBestGeminiModels(apiKey);
 }
 
 function invokeBestAvailableGemini(apiKey, promptText, temperature, systemInstruction, functionDeclarations) {
   if (!apiKey) return { ok: false, error: "GEMINI_API_KEY is missing." };
-  const models = getRankedGeminiModels(apiKey);
-  let lastErr = "No models available";
+  const cache = (typeof CacheService !== "undefined") ? CacheService.getScriptCache() : null;
+  const models = discoverBestGeminiModels(apiKey);
+  if (!models || models.length === 0) {
+    return {
+      ok: false,
+      error: "Gemini model discovery failed or returned 0 usable non-cooled models from /v1beta/models."
+    };
+  }
+
+  let lastErr = "No models succeeded";
   const temp = (typeof temperature === "number") ? temperature : 0.2;
   const hasTools = Array.isArray(functionDeclarations) && functionDeclarations.length > 0;
   const isMultiTurn = Array.isArray(promptText);
@@ -338,9 +421,9 @@ function invokeBestAvailableGemini(apiKey, promptText, temperature, systemInstru
         const answer = parts.filter(function(p) { return !p.thought && p.text; }).map(function(p) { return p.text; }).join("\n").trim();
 
         if (fnCall || answer) {
-          try {
-            CacheService.getScriptCache().put("BEST_GEMINI_MODEL", modelName, 21600); // 6 hours
-          } catch (ce) {}
+          if (cache) {
+            try { cache.put("GEMINI_LAST_WORKING_MODEL", modelName, GEMINI_CACHE_TTL_SEC); } catch (ce) {}
+          }
           return {
             ok: true,
             reply: answer || "",
@@ -349,6 +432,10 @@ function invokeBestAvailableGemini(apiKey, promptText, temperature, systemInstru
             model: modelName
           };
         }
+      }
+
+      if (status === 403 || status === 404 || status === 429 || status === 503) {
+        markGeminiModelCooldown_(cache, modelName);
       }
 
       lastErr = (json.error && json.error.message) ? json.error.message : ("HTTP " + status + ": " + txt.slice(0, 200));
@@ -1748,11 +1835,53 @@ function doPost(e) {
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
-    // 5. ACTION: manual_ingest (Appends raw lead text to Tab 5: Manual_Ingest)
+    // 5. ACTION: manual_ingest (Appends up to 12k chars to Tab 5: Manual_Ingest & immediately auto-routes)
     if (data.action === "manual_ingest") {
+      let tab5 = getSheetCaseInsensitive(ss, "Manual_Ingest");
+      if (!tab5) {
+        tab5 = ss.insertSheet("Manual_Ingest");
+      }
+      ensureTabSchemaColumns(tab5, "Manual_Ingest");
+      const rawText = String(data.text || "").trim().slice(0, 12000);
+      tab5.appendRow([data.timestamp || todayDhaka, rawText, "Pending Scout Parse"]);
+      const rowNum = tab5.getLastRow();
+      const proc = processManualIngestRow_(ss, rowNum, rawText, "Pending Scout Parse", todayDhaka);
+      return ContentService.createTextOutput(JSON.stringify({
+        ok: true,
+        row: rowNum,
+        routed_to: proc.routed_to || "Manual_Ingest",
+        target_row: proc.target_row || rowNum,
+        pi_name: proc.pi_name || "",
+        classification: proc.classification || "",
+        status: proc.status || "",
+        error: proc.error || ""
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 5b. ACTION: process_pending_manual_ingest (Sweeps up to 5 unprocessed rows in Manual_Ingest)
+    if (data.action === "process_pending_manual_ingest") {
       const tab5 = getSheetCaseInsensitive(ss, "Manual_Ingest");
-      tab5.appendRow([data.timestamp || todayDhaka, data.text || "", "Pending Scout Parse"]);
-      return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
+      if (!tab5 || tab5.getLastRow() < 2) {
+        return ContentService.createTextOutput(JSON.stringify({ ok: true, processed_count: 0, results: [] })).setMimeType(ContentService.MimeType.JSON);
+      }
+      ensureTabSchemaColumns(tab5, "Manual_Ingest");
+      const t5Header = tab5.getRange(1, 1, 1, Math.max(tab5.getLastColumn(), 3)).getValues()[0];
+      const t5Map = buildColMap(t5Header, "Manual_Ingest");
+      const rows = getSheetDataRows(tab5);
+      const results = [];
+      for (let i = 0; i < rows.length && results.length < 5; i++) {
+        const r = rows[i];
+        const rawText = String(r[t5Map.raw_context] || "").trim().slice(0, 12000);
+        const curNotes = String(r[t5Map.notes] || "").trim();
+        if (!rawText || curNotes.indexOf("PROCESSED") === 0) continue;
+        const proc = processManualIngestRow_(ss, i + 2, rawText, curNotes, todayDhaka);
+        results.push(proc);
+      }
+      return ContentService.createTextOutput(JSON.stringify({
+        ok: true,
+        processed_count: results.length,
+        results: results
+      })).setMimeType(ContentService.MimeType.JSON);
     }
 
     // 6. ACTION: append_email_draft (Appends manually logged out-of-band sent email)
@@ -3429,6 +3558,222 @@ function triggerGitHubWorkflow(daemonName, extraInputs) {
   if (res.getResponseCode() >= 400) {
     throw new Error("GitHub API Error (" + res.getResponseCode() + "): " + res.getContentText());
   }
+}
+
+function addDaysYmd_(ymdStr, days) {
+  const base = /^\d{4}-\d{2}-\d{2}$/.test(String(ymdStr || "").trim())
+    ? new Date(String(ymdStr).trim() + "T00:00:00Z")
+    : new Date();
+  const shifted = new Date(base.getTime() + Number(days || 0) * 86400000);
+  if (typeof Utilities !== "undefined") {
+    return Utilities.formatDate(shifted, "UTC", "yyyy-MM-dd");
+  }
+  return shifted.toISOString().slice(0, 10);
+}
+
+function stripJsonFences_(rawStr) {
+  return String(rawStr || "").trim()
+    .replace(/^```(?:json)?\s*\n?/i, "")
+    .replace(/\n?```\s*$/i, "")
+    .trim();
+}
+
+function getTabAndMap_(ss, tabName, createIfMissing) {
+  let sh = getSheetCaseInsensitive(ss, tabName);
+  if (!sh && createIfMissing) {
+    sh = ss.insertSheet(tabName);
+  }
+  if (!sh) return { sheet: null, colMap: buildColMap(null, tabName), rows: [] };
+  ensureTabSchemaColumns(sh, tabName);
+  const lastCol = Math.max(sh.getLastColumn(), 1);
+  const header = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+  return {
+    sheet: sh,
+    colMap: buildColMap(header, tabName),
+    rows: getSheetDataRows(sh)
+  };
+}
+
+function findMatchingPiRow_(rows, colMap, normName, normEmail) {
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const rEmail = String(r[colMap.email] || "").trim().toLowerCase();
+    const rName = String(r[colMap.pi_name] || "").trim().toLowerCase();
+    if (normEmail && rEmail && rEmail === normEmail) return { rowNum: i + 2, row: r };
+    if (normName && rName && rName === normName) return { rowNum: i + 2, row: r };
+  }
+  return null;
+}
+
+function processManualIngestRow_(ss, rowNum, rawText, existingNotes, todayDhakaOpt) {
+  const todayDhaka = todayDhakaOpt || (typeof Utilities !== "undefined" ? Utilities.formatDate(new Date(), "Asia/Dhaka", "yyyy-MM-dd") : new Date().toISOString().slice(0, 10));
+  const clipped = String(rawText || "").trim().slice(0, 12000);
+  const t5Info = getTabAndMap_(ss, "Manual_Ingest", true);
+  const t5NotesCol = (typeof t5Info.colMap.notes === "number" ? t5Info.colMap.notes : 2) + 1;
+
+  const setT5Status = function(statusMsg) {
+    if (t5Info.sheet && rowNum >= 2) {
+      t5Info.sheet.getRange(rowNum, t5NotesCol).setValue(statusMsg);
+    }
+    return statusMsg;
+  };
+
+  if (!clipped) {
+    return { ok: false, routed_to: "Manual_Ingest", target_row: rowNum, pi_name: "", classification: "", status: setT5Status("PENDING_RETRY: Empty input text"), error: "Empty input text" };
+  }
+
+  const apiKey = (PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY") || "").trim();
+  if (!apiKey) {
+    const st = setT5Status("PENDING_RETRY: GEMINI_API_KEY missing");
+    return { ok: false, routed_to: "Manual_Ingest", target_row: rowNum, pi_name: "", classification: "", status: st, error: "GEMINI_API_KEY missing" };
+  }
+
+  const sysInstr = "You classify PhD outreach raw text strictly as JSON. Output ONLY a single JSON object matching the requested schema.";
+  const prompt = [
+    "Classify the following raw text (up to 12,000 chars) into EXACTLY one classification:",
+    '- "SENT_EMAIL": an outbound cold email already sent by Soumitro to a professor/PI.',
+    '- "PI_REPLY": an inbound reply received from a professor/PI.',
+    '- "NEW_LEAD": a PhD vacancy posting, social post, webpage, or professor bio to scout.',
+    "",
+    "Return strictly valid JSON:",
+    '{ "classification": "SENT_EMAIL|PI_REPLY|NEW_LEAD", "pi_name": "", "email": "", "institution": "", "department": "", "subject": "", "body_or_summary": "", "sent_date": "", "opportunity_title": "", "url": "", "deadline": "" }',
+    "",
+    "Rules:",
+    "- Use YYYY-MM-DD for sent_date if explicitly visible in the email header/date, else empty string.",
+    "- Keep full concise body in body_or_summary for SENT_EMAIL/PI_REPLY (no invented facts).",
+    "",
+    "RAW TEXT:",
+    clipped
+  ].join("\n");
+
+  const gem = invokeBestAvailableGemini(apiKey, prompt, 0.1, sysInstr);
+  if (!gem.ok) {
+    const errShort = String(gem.error || "Gemini error").slice(0, 120);
+    const st = setT5Status("PENDING_RETRY: " + errShort);
+    return { ok: false, routed_to: "Manual_Ingest", target_row: rowNum, pi_name: "", classification: "", status: st, error: errShort };
+  }
+
+  let ext = null;
+  try {
+    let cleaned = stripJsonFences_(gem.reply);
+    if (cleaned.charAt(0) !== "{") {
+      const mObj = cleaned.match(/\{[\s\S]*\}/);
+      if (mObj) cleaned = mObj[0];
+    }
+    ext = JSON.parse(cleaned);
+  } catch (parseErr) {
+    const st = setT5Status("PENDING_RETRY: JSON parse failed");
+    return { ok: false, routed_to: "Manual_Ingest", target_row: rowNum, pi_name: "", classification: "", status: st, error: "JSON parse failed" };
+  }
+
+  const cls = String((ext && ext.classification) || "NEW_LEAD").trim().toUpperCase();
+  const piName = String((ext && ext.pi_name) || "").trim();
+  const email = String((ext && ext.email) || "").trim();
+  const inst = String((ext && ext.institution) || "").trim();
+  const dept = String((ext && ext.department) || "").trim();
+  const instDept = inst + (dept ? (" | " + dept) : "");
+  const normName = piName.toLowerCase();
+  const normEmail = email.toLowerCase();
+
+  const t2Info = getTabAndMap_(ss, "Email_Drafts", true);
+  const t4Info = getTabAndMap_(ss, "Archive_History", true);
+  const t1Info = getTabAndMap_(ss, "Scraped_Leads", true);
+
+  if (cls === "SENT_EMAIL") {
+    const dup2 = findMatchingPiRow_(t2Info.rows, t2Info.colMap, normName, normEmail);
+    const dup4 = findMatchingPiRow_(t4Info.rows, t4Info.colMap, normName, normEmail);
+    if (dup2 || dup4) {
+      const dupTab = dup2 ? "Email_Drafts" : "Archive_History";
+      const dupRow = dup2 ? dup2.rowNum : dup4.rowNum;
+      const st = setT5Status("PROCESSED -> Duplicate in " + dupTab + " (Row " + dupRow + ")");
+      return { ok: true, routed_to: dupTab, target_row: dupRow, pi_name: piName, classification: cls, status: st };
+    }
+    const rawDate = String((ext && ext.sent_date) || "").trim();
+    const sentDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : todayDhaka;
+    const f1 = addDaysYmd_(sentDate, 10);
+    const f2 = addDaysYmd_(sentDate, 21);
+
+    const newRow = new Array(20).fill("");
+    const m = t2Info.colMap;
+    newRow[m.date_drafted] = sentDate;
+    newRow[m.pi_name] = piName || "Unknown PI";
+    newRow[m.email] = email;
+    newRow[m.subject] = String((ext && ext.subject) || "(Ingested Sent Email)").trim();
+    newRow[m.body] = String((ext && ext.body_or_summary) || clipped.slice(0, 8000)).trim();
+    newRow[m.inst_dept] = instDept;
+    newRow[m.dispatch_status] = "SENT";
+    newRow[m.reply_status] = "No Reply";
+    newRow[m.notes] = "[Priority: P2] Auto-processed from Manual_Ingest";
+    newRow[m.f1_due] = f1;
+    newRow[m.f2_due] = f2;
+    newRow[m.deadline] = String((ext && ext.deadline) || "Rolling").trim() || "Rolling";
+    newRow[m.portal_link] = String((ext && ext.url) || "").trim();
+    newRow[m.last_contact] = sentDate;
+    newRow[m.followups_sent] = "0";
+
+    t2Info.sheet.appendRow(newRow);
+    const targetRow = t2Info.sheet.getLastRow();
+    appendAuditLogEntry(ss, "manual_ingest_auto", "process_manual_ingest", "Email_Drafts", targetRow, null, newRow);
+    const st = setT5Status("PROCESSED -> Email_Drafts (Row " + targetRow + ")");
+    return { ok: true, routed_to: "Email_Drafts", target_row: targetRow, pi_name: piName, classification: cls, status: st };
+  }
+
+  if (cls === "PI_REPLY") {
+    const match2 = findMatchingPiRow_(t2Info.rows, t2Info.colMap, normName, normEmail);
+    if (!match2) {
+      const st = setT5Status("PENDING_RETRY: No matching PI row in Email_Drafts for " + (piName || email || "unknown"));
+      return { ok: false, routed_to: "Manual_Ingest", target_row: rowNum, pi_name: piName, classification: cls, status: st, error: "No matching PI row in Email_Drafts" };
+    }
+    const m = t2Info.colMap;
+    const beforeRow = match2.row.slice();
+    const notesCol = (typeof m.notes === "number" ? m.notes : 8) + 1;
+    const myRespCol = (typeof m.my_response_status === "number" ? m.my_response_status : 18) + 1;
+    const lastContactCol = (typeof m.last_contact === "number" ? m.last_contact : 14) + 1;
+    const existingColI = String(match2.row[m.notes] || "").trim();
+    const summaryText = String((ext && ext.body_or_summary) || clipped.slice(0, 1000)).trim();
+    const replyEntry = "[" + todayDhaka + " Reply Received]: " + summaryText;
+    const updatedColI = existingColI ? (existingColI + "\n\n" + replyEntry) : replyEntry;
+
+    t2Info.sheet.getRange(match2.rowNum, notesCol).setValue(updatedColI);
+    t2Info.sheet.getRange(match2.rowNum, myRespCol).setValue("Pending My Reply");
+    t2Info.sheet.getRange(match2.rowNum, lastContactCol).setValue(todayDhaka);
+
+    const afterRow = t2Info.sheet.getRange(match2.rowNum, 1, 1, Math.max(t2Info.sheet.getLastColumn(), 20)).getValues()[0];
+    appendAuditLogEntry(ss, "manual_ingest_auto", "process_manual_ingest_reply", "Email_Drafts", match2.rowNum, beforeRow, afterRow);
+    const st = setT5Status("PROCESSED -> Reply Logged (Row " + match2.rowNum + ")");
+    return { ok: true, routed_to: "Email_Drafts", target_row: match2.rowNum, pi_name: piName, classification: cls, status: st };
+  }
+
+  // NEW_LEAD
+  const dup1 = findMatchingPiRow_(t1Info.rows, t1Info.colMap, normName, normEmail);
+  const dup2 = findMatchingPiRow_(t2Info.rows, t2Info.colMap, normName, normEmail);
+  const dup4 = findMatchingPiRow_(t4Info.rows, t4Info.colMap, normName, normEmail);
+  if (dup1 || dup2 || dup4) {
+    const dupTab = dup1 ? "Scraped_Leads" : (dup2 ? "Email_Drafts" : "Archive_History");
+    const dupRow = dup1 ? dup1.rowNum : (dup2 ? dup2.rowNum : dup4.rowNum);
+    const st = setT5Status("PROCESSED -> Duplicate Lead in " + dupTab + " (Row " + dupRow + ")");
+    return { ok: true, routed_to: dupTab, target_row: dupRow, pi_name: piName, classification: cls, status: st };
+  }
+
+  const m1 = t1Info.colMap;
+  const leadRow = new Array(15).fill("");
+  leadRow[m1.date_found] = todayDhaka;
+  leadRow[m1.pi_name] = piName || "Unknown PI";
+  leadRow[m1.institution] = inst;
+  leadRow[m1.department] = dept;
+  leadRow[m1.opportunity_title] = String((ext && (ext.opportunity_title || ext.subject)) || "Manual Drop Lead").trim();
+  leadRow[m1.posting_link] = String((ext && ext.url) || "").trim();
+  leadRow[m1.fit_score] = "7";
+  leadRow[m1.deadline] = String((ext && ext.deadline) || "Rolling").trim() || "Rolling";
+  leadRow[m1.status] = "PENDING_APPROVAL";
+  leadRow[m1.email] = email;
+  leadRow[m1.identity_confidence] = email ? "MANUAL-VERIFIED" : "UNVERIFIED";
+
+  t1Info.sheet.appendRow(leadRow);
+  const targetLeadRow = t1Info.sheet.getLastRow();
+  appendAuditLogEntry(ss, "manual_ingest_auto", "process_manual_ingest_lead", "Scraped_Leads", targetLeadRow, null, leadRow);
+  const st = setT5Status("PROCESSED -> Scraped_Leads (Row " + targetLeadRow + ")");
+  return { ok: true, routed_to: "Scraped_Leads", target_row: targetLeadRow, pi_name: piName, classification: cls, status: st };
 }
 
 function callGeminiAPI(prompt, systemInstruction) {

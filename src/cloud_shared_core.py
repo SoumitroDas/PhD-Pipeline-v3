@@ -132,7 +132,18 @@ class CloudNotifier:
             print("[WARN] Telegram notification failed.")
 
 
+_GEMINI_CACHE_TTL_SEC = 21600
+_GEMINI_COOLDOWN_TTL_SEC = 900
+_CACHED_DISCOVERED_MODELS: List[str] = []
+_CACHED_DISCOVERED_TS: float = 0.0
 _CACHED_WORKING_MODEL: Optional[str] = None
+_CACHED_WORKING_TS: float = 0.0
+_COOLDOWN_MODELS: Dict[str, float] = {}
+
+_GEMINI_EXCLUDE_RE = re.compile(
+    r"image|tts|live|audio|video|transcribe|embedding|imagen|veo|lyria|nano-banana|omni|robotics|deep-research|aqa|vision|antigravity|computer-use|deprecated",
+    re.I,
+)
 
 
 def get_last_working_model() -> str:
@@ -140,58 +151,91 @@ def get_last_working_model() -> str:
     return _CACHED_WORKING_MODEL or "none"
 
 
+def rank_discovered_gemini_models(raw_models: List[Dict[str, Any]]) -> List[str]:
+    """Filters and ranks raw /v1beta/models metadata purely algorithmically."""
+    usable: List[Tuple[Tuple[float, int, int, int, int], str]] = []
+    seen = set()
+    for m in raw_models or []:
+        if not isinstance(m, dict):
+            continue
+        name = str(m.get("name") or "").strip()
+        methods = m.get("supportedGenerationMethods") or []
+        if "generateContent" not in methods or not name.startswith("models/gemini-"):
+            continue
+        meta_blob = f"{name} {m.get('displayName', '')} {m.get('description', '')}".lower()
+        if _GEMINI_EXCLUDE_RE.search(meta_blob):
+            continue
+        if name in seen:
+            continue
+        seen.add(name)
+
+        ver_m = re.search(r"gemini-(\d+(?:\.\d+)?)", name, re.I)
+        ver = float(ver_m.group(1)) if ver_m else 0.0
+        low_name = name.lower()
+        stable_rank = 0 if re.search(r"(?:preview|exp|experimental)", low_name) else 1
+        if "flash" in low_name and "lite" not in low_name:
+            speed_rank = 3
+        elif "lite" in low_name:
+            speed_rank = 2
+        elif "pro" in low_name or "ultra" in low_name:
+            speed_rank = 0
+        else:
+            speed_rank = 1
+        out_lim = int(m.get("outputTokenLimit") or 0)
+        in_lim = int(m.get("inputTokenLimit") or 0)
+        usable.append(((ver, stable_rank, speed_rank, out_lim, in_lim), name))
+
+    usable.sort(key=lambda item: item[0], reverse=True)
+    return [name for _, name in usable]
+
+
 def get_ranked_gemini_models(api_key: str) -> List[str]:
     """
-    Dynamically auto-discovers and sorts active Gemini models by version descending.
-    Prioritizes flash over lite/pro, caching the winning model.
+    Dynamically auto-discovers and ranks active Gemini models from /v1beta/models
+    with 6-hour in-process caching and 15-minute error-cooldown skipping.
+    Zero hardcoded fallback model IDs are used.
     """
-    global _CACHED_WORKING_MODEL
-    default_priority = [
-        "models/gemini-3.8-flash",
-        "models/gemini-3.6-flash",
-        "models/gemini-3.5-flash-lite",
-        "models/gemini-3.1-flash-lite",
-        "models/gemini-2.0-flash",
-        "models/gemini-1.5-flash",
-        "models/gemini-pro",
-    ]
-    discovered = []
-    if api_key:
+    global _CACHED_DISCOVERED_MODELS, _CACHED_DISCOVERED_TS, _COOLDOWN_MODELS, _CACHED_WORKING_MODEL
+    if not api_key:
+        return []
+
+    now = time.monotonic()
+    _COOLDOWN_MODELS = {k: exp for k, exp in _COOLDOWN_MODELS.items() if exp > now}
+
+    if not _CACHED_DISCOVERED_MODELS or (now - _CACHED_DISCOVERED_TS) >= _GEMINI_CACHE_TTL_SEC:
+        raw_models: List[Dict[str, Any]] = []
+        page_token = ""
         try:
-            resp = requests.get(
-                f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}",
-                timeout=10,
-            )
-            if resp.status_code == 200:
-                for m in resp.json().get("models", []):
-                    name = m.get("name", "")
-                    methods = m.get("supportedGenerationMethods", [])
-                    if (
-                        "generateContent" in methods
-                        and name.startswith("models/gemini-")
-                        and not re.search(
-                            r"embedding|imagen|veo|tts|audio|live|vision|banana|robotics|computer-use",
-                            name,
-                            re.I,
-                        )
-                    ):
-                        discovered.append(name)
-
-                def _rank_key(n: str):
-                    ver_m = re.search(r"gemini-(\d+(?:\.\d+)?)", n, re.I)
-                    ver = float(ver_m.group(1)) if ver_m else 0.0
-                    tier = 3 if n.endswith("-flash") else (2 if "flash" in n else 1)
-                    return (ver, tier)
-
-                discovered.sort(key=_rank_key, reverse=True)
+            for _ in range(5):
+                url = f"https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key={api_key}"
+                if page_token:
+                    url += f"&pageToken={requests.utils.quote(page_token, safe='')}"
+                resp = requests.get(url, timeout=10)
+                if resp.status_code != 200:
+                    break
+                payload = resp.json()
+                raw_models.extend(payload.get("models", []))
+                page_token = str(payload.get("nextPageToken") or "").strip()
+                if not page_token:
+                    break
         except Exception:
-            pass
+            raw_models = []
 
-    ordered = []
-    if _CACHED_WORKING_MODEL:
+        ranked = rank_discovered_gemini_models(raw_models)
+        if ranked:
+            _CACHED_DISCOVERED_MODELS = ranked
+            _CACHED_DISCOVERED_TS = now
+
+    ordered: List[str] = []
+    if (
+        _CACHED_WORKING_MODEL
+        and (now - _CACHED_WORKING_TS) < _GEMINI_CACHE_TTL_SEC
+        and _CACHED_WORKING_MODEL not in _COOLDOWN_MODELS
+    ):
         ordered.append(_CACHED_WORKING_MODEL)
-    for candidate in discovered + default_priority:
-        if candidate not in ordered:
+
+    for candidate in _CACHED_DISCOVERED_MODELS:
+        if candidate not in _COOLDOWN_MODELS and candidate not in ordered:
             ordered.append(candidate)
     return ordered
 
@@ -214,16 +258,20 @@ def generate_with_auto_fallback(
     max_output_tokens: int = 4096,
 ) -> str:
     """
-    Self-healing waterfall that tries ranked Gemini models sequentially.
-    Filters out reasoning/thought tokens and raises RuntimeError if key is missing or all models fail.
+    Self-healing waterfall that tries dynamically discovered Gemini models sequentially.
+    Applies 15-minute cooldowns on 403/404/429/503 and raises RuntimeError when discovery
+    returns 0 usable models or all candidates fail.
     """
-    global _CACHED_WORKING_MODEL
+    global _CACHED_WORKING_MODEL, _CACHED_WORKING_TS, _COOLDOWN_MODELS
     key = api_key or GEMINI_API_KEY or os.getenv("GEMINI_API_KEY", "")
 
     if not key:
         raise RuntimeError("GEMINI_API_KEY is not configured in the environment.")
 
     models = get_ranked_gemini_models(key)
+    if not models:
+        raise RuntimeError("Gemini model discovery failed or returned 0 usable non-cooled models.")
+
     generation_config: Dict[str, Any] = {
         "temperature": temperature,
         "maxOutputTokens": max_output_tokens,
@@ -259,12 +307,17 @@ def generate_with_auto_fallback(
                     result = "\n".join(texts).strip()
                     if result:
                         _CACHED_WORKING_MODEL = model_name
+                        _CACHED_WORKING_TS = time.monotonic()
                         return result
+            if resp.status_code in (403, 404, 429, 503):
+                _COOLDOWN_MODELS[model_name] = time.monotonic() + _GEMINI_COOLDOWN_TTL_SEC
+                if _CACHED_WORKING_MODEL == model_name:
+                    _CACHED_WORKING_MODEL = None
             last_err = f"HTTP {resp.status_code}: {resp.text[:200]}"
         except Exception as e:
             last_err = f"{type(e).__name__}: {str(e)}"
 
-    raise RuntimeError(f"All Gemini models failed: {last_err}")
+    raise RuntimeError(f"All discovered Gemini models failed: {last_err}")
 
 
 class CloudModelRouter:

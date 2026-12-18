@@ -61,19 +61,63 @@ def test_backend_version(data: Dict[str, Any]) -> Tuple[bool, str]:
 
 
 # ==========================================
-# TEST 2: Total Dispatched Count
+# TEST 2: Total Dispatched Count (Dynamic Parity)
 # ==========================================
-def test_dispatched_count(data: Dict[str, Any]) -> Tuple[bool, str]:
+def test_dispatched_count(
+    data: Dict[str, Any],
+    tab2_rows: Optional[List[List[Any]]] = None,
+    tab4_rows: Optional[List[List[Any]]] = None,
+    ws_err: str = "",
+) -> Tuple[bool, str]:
     sent_profs = data.get("sentProfs", [])
     stats = data.get("stats", {})
     actual_len = len(sent_profs)
     stats_sent = stats.get("sent")
 
-    if actual_len == 150 and stats_sent == 150:
-        return True, f"Both len(sentProfs) ({actual_len}) and stats.sent ({stats_sent}) equal exactly 150."
+    if actual_len <= 0:
+        return False, f"Dispatched count assertion failed: len(sentProfs) = {actual_len} (expected > 0)."
+    if actual_len != stats_sent:
+        return False, (
+            f"Dispatched count mismatch: len(sentProfs) = {actual_len} != stats.sent = {stats_sent}."
+        )
+
+    if tab2_rows is None or tab4_rows is None:
+        return False, (
+            f"Could not read Sheet tabs directly to cross-check dispatched count ({ws_err or 'no sheet rows'})."
+        )
+
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from cloud_shared_core import HeaderMap
+
+    h2 = HeaderMap("Email_Drafts", tab2_rows[0] if tab2_rows else None)
+    h4 = HeaderMap("Archive_History", tab4_rows[0] if tab4_rows else None)
+
+    sheet_sent_count = 0
+    for r in tab2_rows[1:]:
+        pi = h2.get(r, "pi_name")
+        if not pi:
+            continue
+        disp = h2.get(r, "dispatch_status").upper()
+        dt = h2.get(r, "date_drafted")
+        if disp == "SENT" or (not disp and dt):
+            sheet_sent_count += 1
+
+    for r in tab4_rows[1:]:
+        pi = h4.get(r, "pi_name")
+        if not pi:
+            continue
+        disp = h4.get(r, "dispatch_status").upper()
+        if disp != "DRAFT":
+            sheet_sent_count += 1
+
+    if actual_len == stats_sent == sheet_sent_count:
+        return True, (
+            f"Dynamic cross-source parity PASSED: len(sentProfs) == stats.sent == sheet_sent_count "
+            f"({actual_len} == {stats_sent} == {sheet_sent_count})."
+        )
     return False, (
-        f"Dispatched count assertion failed: len(sentProfs) = {actual_len}, "
-        f"stats.sent = {stats_sent}. Expected 150."
+        f"Dispatched cross-source mismatch: len(sentProfs)={actual_len}, "
+        f"stats.sent={stats_sent}, sheet_sent_count={sheet_sent_count}."
     )
 
 
@@ -176,20 +220,24 @@ def test_chatbot_endpoint(gas_url: str, secret: str) -> Tuple[bool, str]:
 # ==========================================
 # TEST 6: Local Sheet Direct Audit
 # ==========================================
-def test_sheet_direct_audit(data: Dict[str, Any]) -> Tuple[bool, str]:
+def test_sheet_direct_audit(
+    data: Dict[str, Any],
+    tab2_rows: Optional[List[List[Any]]] = None,
+    tab4_rows: Optional[List[List[Any]]] = None,
+    ws_err: str = "",
+) -> Tuple[bool, str]:
     """
     Audits Tab 2 (Email_Drafts) and Tab 4 (Archive_History) for zero blank
-    inst (Col F) or notes (Col I) cells.
-    Tries GoogleWorkspaceClient first; if local OAuth token is absent,
-    verifies via the live GAS parsed payload.
+    inst (Col F) or notes (Col I) cells using pre-fetched Sheet rows (or GAS fallback).
     """
     try:
-        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        from cloud_shared_core import GoogleWorkspaceClient
+        if tab2_rows is None or tab4_rows is None:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            from cloud_shared_core import GoogleWorkspaceClient
 
-        ws = GoogleWorkspaceClient()
-        tab2_rows = ws.get_all_rows("Email_Drafts")
-        tab4_rows = ws.get_all_rows("Archive_History")
+            ws = GoogleWorkspaceClient()
+            tab2_rows = ws.get_all_rows("Email_Drafts")
+            tab4_rows = ws.get_all_rows("Archive_History")
 
         blank_inst = []
         blank_notes = []
@@ -235,9 +283,10 @@ def test_sheet_direct_audit(data: Dict[str, Any]) -> Tuple[bool, str]:
         blank_notes = [p.get("prof", "Unknown") for p in combined if not str(p.get("notes", "")).strip()]
 
         if not blank_inst and not blank_notes:
+            note = ws_err or str(e)
             return True, (
                 f"Sheet Audit PASSED via Live GAS Ingestion ({len(combined)} rows checked): "
-                f"0 blank inst and 0 blank notes (GoogleWorkspaceClient direct auth note: {e})."
+                f"0 blank inst and 0 blank notes (GoogleWorkspaceClient note: {note})."
             )
         return False, (
             f"Sheet Audit Found Blanks via Live Ingestion: "
@@ -338,13 +387,29 @@ def run_all_tests(gas_url: Optional[str] = None, secret: Optional[str] = None) -
         print(f"[FAIL] Backend returned error: {list_data.get('error')}")
         return False
 
+    # Pre-fetch Tab 2 & Tab 4 once for shared Check 2 (Dynamic Dispatched Parity) and Check 6 (Audit)
+    tab2_rows: Optional[List[List[Any]]] = None
+    tab4_rows: Optional[List[List[Any]]] = None
+    ws_err = ""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        os.environ.setdefault("PHD_GAS_URL", gas_url)
+        os.environ.setdefault("PHD_APP_SECRET", secret)
+        from cloud_shared_core import GoogleWorkspaceClient
+
+        ws_client = GoogleWorkspaceClient()
+        tab2_rows = ws_client.get_all_rows("Email_Drafts")
+        tab4_rows = ws_client.get_all_rows("Archive_History")
+    except Exception as e:
+        ws_err = str(e)
+
     tests = [
         ("1. Backend Version Check", lambda: test_backend_version(list_data)),
-        ("2. Total Dispatched Count", lambda: test_dispatched_count(list_data)),
+        ("2. Total Dispatched Count", lambda: test_dispatched_count(list_data, tab2_rows, tab4_rows, ws_err)),
         ("3. Non-Empty Metadata Audit", lambda: test_non_empty_metadata(list_data)),
         ("4. Deadlines Queue Check", lambda: test_deadlines_queue(list_data)),
         ("5. Chatbot Endpoint Check", lambda: test_chatbot_endpoint(gas_url, secret)),
-        ("6. Local Sheet Direct Audit", lambda: test_sheet_direct_audit(list_data)),
+        ("6. Local Sheet Direct Audit", lambda: test_sheet_direct_audit(list_data, tab2_rows, tab4_rows, ws_err)),
         ("7. Literature Radar Endpoint Check", lambda: test_literature_radar(gas_url, secret, list_data)),
     ]
 
