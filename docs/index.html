@@ -142,9 +142,12 @@
 
   <!-- NAVIGATION PILLS (RESPONSIVE MAX-WIDTH) -->
   <div class="max-w-4xl mx-auto w-full px-4 pt-3">
-    <div class="grid grid-cols-5 gap-1 bg-surface p-1 rounded-xl border border-border text-[10px] sm:text-[11px] font-bold">
+    <div class="grid grid-cols-4 sm:grid-cols-7 gap-1 bg-surface p-1 rounded-xl border border-border text-[10px] sm:text-[11px] font-bold">
       <button onclick="switchView('swipe')" id="navSwipe" class="py-2 rounded-lg bg-indigo-600 text-white shadow transition text-center">
         <i class="fa-solid fa-heart mr-0.5 sm:mr-1"></i>Review
+      </button>
+      <button onclick="switchView('followUps')" id="navFollowUps" class="py-2 rounded-lg text-gray-400 hover:text-white transition text-center">
+        📬 Follow-Ups<span id="followUpsQueueBBadge" class="hidden ml-1 px-1 py-0.2 rounded-full bg-rose-600 text-white text-[9px] font-black">0</span>
       </button>
       <button onclick="switchView('radar')" id="navRadar" class="py-2 rounded-lg text-gray-400 hover:text-white transition text-center">
         <i class="fa-solid fa-satellite-dish mr-0.5 sm:mr-1 text-purple-400"></i>Radar
@@ -157,6 +160,9 @@
       </button>
       <button onclick="switchView('quickReply')" id="navQuickReply" class="py-2 rounded-lg text-gray-400 hover:text-white transition text-center">
         <i class="fa-solid fa-reply mr-0.5 sm:mr-1"></i>Replies
+      </button>
+      <button onclick="switchView('applications')" id="navApplications" class="py-2 rounded-lg text-gray-400 hover:text-white transition text-center">
+        🎓 Apps<span id="appsRiskBadge" class="hidden ml-1 px-1 py-0.2 rounded-full bg-red-600 text-white text-[9px] font-black">0</span>
       </button>
     </div>
   </div>
@@ -263,34 +269,32 @@
         </button>
       </div>
 
-      <!-- Compact Collapsible Automation Legend -->
-      <details class="group bg-surface/50 border border-border/70 rounded-xl overflow-hidden text-xs">
-        <summary class="px-3 py-1.5 cursor-pointer font-bold text-gray-300 hover:text-white flex items-center justify-between transition select-none bg-surface/80 text-[10px]">
-          <span class="flex items-center gap-1.5">
-            <i class="fa-solid fa-circle-info text-indigo-400"></i>
-            <span>ℹ️ What do the 4 Automations do?</span>
-          </span>
-          <i class="fa-solid fa-chevron-down text-[9px] text-gray-500 group-open:rotate-180 transition-transform duration-200"></i>
-        </summary>
-        <div class="p-2.5 border-t border-border/60 space-y-1.5 text-[10px] leading-relaxed text-gray-300">
-          <div class="flex items-start gap-1.5">
-            <span class="font-bold text-amber-400 shrink-0">⚡ Scout:</span>
-            <span class="text-gray-400">Prospecting daemon searching OpenAlex & faculty directories to discover candidate PIs into Tab 1 (<span class="mono text-gray-300">Scraped_Leads</span>).</span>
-          </div>
-          <div class="flex items-start gap-1.5">
-            <span class="font-bold text-blue-400 shrink-0">✍️ Drafter:</span>
-            <span class="text-gray-400">Synthesizes PI recent papers with your research statement to generate high-touch outreach drafts in Tab 2 (<span class="mono text-gray-300">Email_Drafts</span>).</span>
-          </div>
-          <div class="flex items-start gap-1.5">
-            <span class="font-bold text-amber-300 shrink-0">🔔 Nagger:</span>
-            <span class="text-gray-400">Schedules follow-ups for unresponsive leads (7-day and 14-day cadences) and prepares 2nd-touch drafts.</span>
-          </div>
-          <div class="flex items-start gap-1.5">
-            <span class="font-bold text-purple-400 shrink-0">📡 Radar:</span>
-            <span class="text-gray-400">Monitors institutional deadlines, funding opportunities, and department portal links for your target PIs.</span>
-          </div>
+      <!-- Live Automation Telemetry Strip (4 Tappable Chips) -->
+      <div class="space-y-1.5">
+        <div class="grid grid-cols-4 gap-1.5" id="automationTelemetryStrip">
+          <button type="button" onclick="toggleDaemonDetails('scout')" id="chip-scout"
+                  class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-surface/80 hover:bg-surface border border-border/70 text-[10px] font-bold text-gray-200 transition active:scale-95">
+            <span class="flex items-center gap-1 truncate"><span id="dot-scout" class="text-[9px] leading-none">⚪</span><span>Scout</span></span>
+            <span id="metric-scout" class="mono text-[9px] text-gray-400">--</span>
+          </button>
+          <button type="button" onclick="toggleDaemonDetails('drafter')" id="chip-drafter"
+                  class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-surface/80 hover:bg-surface border border-border/70 text-[10px] font-bold text-gray-200 transition active:scale-95">
+            <span class="flex items-center gap-1 truncate"><span id="dot-drafter" class="text-[9px] leading-none">⚪</span><span>Drafter</span></span>
+            <span id="metric-drafter" class="mono text-[9px] text-gray-400">--</span>
+          </button>
+          <button type="button" onclick="toggleDaemonDetails('nagger')" id="chip-nagger"
+                  class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-surface/80 hover:bg-surface border border-border/70 text-[10px] font-bold text-gray-200 transition active:scale-95">
+            <span class="flex items-center gap-1 truncate"><span id="dot-nagger" class="text-[9px] leading-none">⚪</span><span>Nagger</span></span>
+            <span id="metric-nagger" class="mono text-[9px] text-gray-400">--</span>
+          </button>
+          <button type="button" onclick="toggleDaemonDetails('radar')" id="chip-radar"
+                  class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-surface/80 hover:bg-surface border border-border/70 text-[10px] font-bold text-gray-200 transition active:scale-95">
+            <span class="flex items-center gap-1 truncate"><span id="dot-radar" class="text-[9px] leading-none">⚪</span><span>Radar</span></span>
+            <span id="metric-radar" class="mono text-[9px] text-gray-400">--</span>
+          </button>
         </div>
-      </details>
+        <div id="daemonDetailPanel" class="hidden bg-surface/90 border border-border/80 rounded-xl p-2.5 text-[10px] space-y-1.5"></div>
+      </div>
 
       <!-- Row 1 (Scraping Velocity): Total Scraped, This Week, Today -->
       <div class="space-y-1">
@@ -307,6 +311,7 @@
           <div onclick="showList('scraped_today')" class="bg-surface/80 hover:bg-surface hover:border-indigo-500/60 p-2.5 rounded-xl border border-border/60 cursor-pointer transition active:scale-95 group">
             <div id="statScrapedToday" class="text-lg font-black text-sky-400 group-hover:text-sky-300 mono">--</div>
             <div class="text-[9px] text-gray-400 uppercase font-semibold">Today</div>
+            <div id="lastScoutSubtext" class="text-[8px] text-gray-500 mt-0.5 truncate"></div>
           </div>
         </div>
       </div>
@@ -379,11 +384,14 @@
         <button onclick="showList('deadlines')" class="py-1 px-2.5 rounded-lg bg-purple-500/10 text-purple-300 border border-purple-500/30 hover:bg-purple-500/20 font-bold flex items-center gap-1 transition active:scale-95 shrink-0 shadow-sm">
           <span>📅 Deadlines</span>
         </button>
-        <button onclick="showList('followup_unanswered')" class="py-1 px-2.5 rounded-lg bg-zinc-800/80 text-zinc-300 border border-zinc-700 hover:bg-zinc-700 font-bold flex items-center gap-1 transition active:scale-95 shrink-0 shadow-sm" title="Category A: Unanswered Outbound">
-          <span>⚪ Unanswered (Cat A)</span>
+        <button onclick="openFollowUpsQueue('B')" class="py-1 px-2.5 rounded-lg bg-rose-950/50 text-rose-300 border border-rose-500/40 hover:bg-rose-900/50 font-bold flex items-center gap-1 transition active:scale-95 shrink-0 shadow-sm" title="Queue B: PI Replied — I Owe a Response">
+          <span>🔥 Queue B (<span id="pillCountB">0</span>)</span>
         </button>
-        <button onclick="showList('followup_replied')" class="py-1 px-2.5 rounded-lg bg-emerald-950/40 text-emerald-300 border border-emerald-600/40 hover:bg-emerald-900/40 font-bold flex items-center gap-1 transition active:scale-95 shrink-0 shadow-sm" title="Category B: Replied - Needs My Action">
-          <span>📥 Needs Reply (Cat B)</span>
+        <button onclick="openFollowUpsQueue('A')" class="py-1 px-2.5 rounded-lg bg-zinc-800/80 text-zinc-300 border border-zinc-700 hover:bg-zinc-700 font-bold flex items-center gap-1 transition active:scale-95 shrink-0 shadow-sm" title="Queue A: No Reply Yet">
+          <span>🔔 Queue A (<span id="pillCountA">0</span>)</span>
+        </button>
+        <button onclick="openFollowUpsQueue('C')" class="py-1 px-2.5 rounded-lg bg-sky-950/40 text-sky-300 border border-sky-500/30 hover:bg-sky-900/40 font-bold flex items-center gap-1 transition active:scale-95 shrink-0 shadow-sm" title="Queue C: Waiting on PI After My Reply">
+          <span>⏳ Queue C (<span id="pillCountC">0</span>)</span>
         </button>
         <button onclick="showList('snoozed')" class="py-1 px-2.5 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/30 hover:bg-amber-500/20 font-bold flex items-center gap-1 transition active:scale-95 shrink-0 shadow-sm">
           <span>💤 Snoozed</span>
@@ -656,6 +664,149 @@
       </div>
     </section>
 
+    <!-- VIEW E2: 3-QUEUE FOLLOW-UP MANAGER (A / B / C) & ACTION PRIORITY ENGINE -->
+    <section id="viewFollowUps" class="hidden space-y-3">
+      <div class="bg-card border border-border rounded-2xl p-4 shadow-xl space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2">
+            <span class="text-sm">📬</span>
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-gray-200">3-Queue Follow-Up Manager (A / B / C)</h3>
+              <p class="text-[10px] text-gray-400">Respond-Now Triage, Action Priority (P1–P4) & Quote-Verified Reply Analysis</p>
+            </div>
+          </div>
+          <button onclick="fetchLiveStats()"
+                  class="px-2.5 py-1.5 rounded-xl bg-surface hover:bg-border border border-border text-gray-300 text-[10px] font-bold flex items-center gap-1.5 transition active:scale-95">
+            <i class="fa-solid fa-arrows-rotate text-indigo-400"></i> Sync Queues
+          </button>
+        </div>
+
+        <!-- 3 Selectable Sub-Queue Tabs -->
+        <div class="grid grid-cols-3 gap-1.5 bg-surface p-1 rounded-xl border border-border text-[10px] sm:text-[11px] font-bold">
+          <button type="button" id="subtabFollowUpB" onclick="setFollowUpQueue('B', true)"
+                  class="py-2 px-1.5 rounded-lg bg-rose-600 text-white shadow transition text-center truncate">
+            🔥 Queue B: I Owe a Reply (<span id="fuCountB">0</span>)
+          </button>
+          <button type="button" id="subtabFollowUpA" onclick="setFollowUpQueue('A', true)"
+                  class="py-2 px-1.5 rounded-lg text-gray-400 hover:text-white transition text-center truncate">
+            🔔 Queue A: No Reply Yet (<span id="fuCountA">0</span>)
+          </button>
+          <button type="button" id="subtabFollowUpC" onclick="setFollowUpQueue('C', true)"
+                  class="py-2 px-1.5 rounded-lg text-gray-400 hover:text-white transition text-center truncate">
+            ⏳ Queue C: Waiting on PI (<span id="fuCountC">0</span>)
+          </button>
+        </div>
+
+        <!-- Per-Queue Sort & Priority Filter Controls -->
+        <div class="flex items-center justify-between gap-2 flex-wrap bg-surface/60 px-3 py-2 rounded-xl border border-border/60">
+          <div class="flex items-center gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5">
+              <label for="followUpSortSelect" class="text-[10px] font-bold text-gray-400">⇅ Sort:</label>
+              <select id="followUpSortSelect" onchange="setFollowUpSort(this.value)"
+                      class="bg-surface text-gray-200 border border-border rounded-lg text-[10px] font-semibold px-2 py-1 focus:outline-none focus:border-indigo-500">
+                <option value="action_priority">⚡ Action Priority (P1 → P4)</option>
+                <option value="days_waiting">⏳ Days Waiting / Overdue</option>
+                <option value="country">🌍 Country (A–Z)</option>
+                <option value="institution">🏛️ Institution (A–Z)</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <label for="followUpPriorityFilter" class="text-[10px] font-bold text-gray-400">Priority:</label>
+              <select id="followUpPriorityFilter" onchange="setFollowUpPriorityFilter(this.value)"
+                      class="bg-surface text-gray-200 border border-border rounded-lg text-[10px] font-semibold px-2 py-1 focus:outline-none focus:border-indigo-500">
+                <option value="ALL">All Priorities</option>
+                <option value="P1">🔥 P1 Respond Now</option>
+                <option value="P2">⚡ P2 High-Value</option>
+                <option value="P3">🌱 P3 Nurture</option>
+                <option value="P4">❄️ P4 Archive</option>
+              </select>
+            </div>
+          </div>
+          <span id="followUpsShowingLabel" class="text-[10px] text-gray-400 font-mono">0 active leads</span>
+        </div>
+
+        <!-- Queue Cards List -->
+        <div id="followUpsList" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+    <!-- VIEW F: TAB 6 APPLICATIONS TRACKER & REFEREE MATRIX -->
+    <section id="viewApplications" class="hidden space-y-3">
+      <div class="bg-card border border-border rounded-2xl p-4 shadow-xl space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2">
+            <span class="text-sm">🎓</span>
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-gray-200">Tab 6: Applications Tracker</h3>
+              <p class="text-[10px] text-gray-400">Dhaka-Converted Deadlines, Doc Checklists & 3-Referee Matrix</p>
+            </div>
+          </div>
+          <button onclick="openApplicationModal(null)"
+                  class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold flex items-center gap-1.5 shadow transition active:scale-95">
+            <i class="fa-solid fa-plus text-[10px]"></i> + New Application
+          </button>
+        </div>
+
+        <!-- Summary Counters -->
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="bg-surface/80 p-2 rounded-xl border border-border/60">
+            <div id="appsStatActive" class="text-lg font-black text-indigo-400 mono">0</div>
+            <div class="text-[9px] text-gray-400 uppercase font-semibold">Active</div>
+          </div>
+          <div class="bg-surface/80 p-2 rounded-xl border border-border/60">
+            <div id="appsStatSubmitted" class="text-lg font-black text-emerald-400 mono">0</div>
+            <div class="text-[9px] text-gray-400 uppercase font-semibold">Submitted</div>
+          </div>
+          <div class="bg-surface/80 p-2 rounded-xl border border-border/60">
+            <div id="appsStatRisk" class="text-lg font-black text-rose-400 mono">0</div>
+            <div class="text-[9px] text-gray-400 uppercase font-semibold">At Risk &le;10d</div>
+          </div>
+        </div>
+
+        <!-- Risk Alert Banner -->
+        <div id="appsRiskBanner" class="hidden p-3 bg-red-950/50 border border-red-500/60 rounded-xl text-[11px] text-red-200 space-y-1.5"></div>
+
+        <!-- Sub-Tab Switcher -->
+        <div class="grid grid-cols-2 gap-1.5 bg-surface p-1 rounded-xl border border-border text-[11px] font-bold">
+          <button type="button" id="subtabAppsPrograms" onclick="setApplicationsSubtab('programs')"
+                  class="py-1.5 rounded-lg bg-indigo-600 text-white shadow transition text-center">
+            📋 Programs
+          </button>
+          <button type="button" id="subtabAppsReferees" onclick="setApplicationsSubtab('referees')"
+                  class="py-1.5 rounded-lg text-gray-400 hover:text-white transition text-center">
+            ✉️ Referees Matrix
+          </button>
+        </div>
+
+        <!-- Sub-Tab 1: Programs -->
+        <div id="appsProgramsPane" class="space-y-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5">
+              <label for="appsStageFilter" class="text-[10px] font-bold text-gray-400">Stage:</label>
+              <select id="appsStageFilter" onchange="renderApplicationsView()"
+                      class="bg-surface text-gray-200 border border-border rounded-lg text-[10px] font-semibold px-2.5 py-1 focus:outline-none focus:border-indigo-500">
+                <option value="ALL">All Stages</option>
+                <option value="Preparing">Preparing</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Submitted">Submitted</option>
+                <option value="Interview">Interview</option>
+                <option value="Offer">Offer</option>
+                <option value="Rejected">Rejected</option>
+                <option value="Withdrawn">Withdrawn</option>
+              </select>
+            </div>
+            <span class="text-[9px] text-gray-400 mono">Sorted by nearest deadline</span>
+          </div>
+          <div id="appsProgramsList" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Sub-Tab 2: Referees Matrix -->
+        <div id="appsRefereesPane" class="hidden space-y-2.5">
+          <div id="appsRefereesList" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- GLOBAL ACTION CONFIRMATION TOAST -->
     <div id="quickToast" class="hidden text-xs p-3 rounded-xl bg-surface border border-border text-gray-300 flex items-center justify-between shadow-2xl">
       <span id="toastMsg" class="truncate mr-2 font-medium"></span>
@@ -725,8 +876,9 @@
           <button id="tabFilter-positive" onclick="showList('positive')" class="px-2.5 py-1 rounded-lg font-bold transition shrink-0">🟢 Positive</button>
           <button id="tabFilter-neutral" onclick="showList('neutral')" class="px-2.5 py-1 rounded-lg font-bold transition shrink-0">🟡 Neutral</button>
           <button id="tabFilter-deadlines" onclick="showList('deadlines')" class="px-2.5 py-1 rounded-lg font-bold transition shrink-0">📅 Deadlines</button>
-          <button id="tabFilter-followup-a" onclick="showList('followup_unanswered')" class="px-2.5 py-1 rounded-lg font-bold transition shrink-0">⚪ Unanswered (Cat A)</button>
-          <button id="tabFilter-followup-b" onclick="showList('followup_replied')" class="px-2.5 py-1 rounded-lg font-bold transition shrink-0">📥 Needs Reply (Cat B)</button>
+          <button id="tabFilter-followup-b" onclick="showList('followup_b')" class="px-2.5 py-1 rounded-lg font-bold transition shrink-0">🔥 Queue B (I Owe Reply)</button>
+          <button id="tabFilter-followup-a" onclick="showList('followup_a')" class="px-2.5 py-1 rounded-lg font-bold transition shrink-0">🔔 Queue A (No Reply)</button>
+          <button id="tabFilter-followup-c" onclick="showList('followup_c')" class="px-2.5 py-1 rounded-lg font-bold transition shrink-0">⏳ Queue C (Waiting on PI)</button>
           <button id="tabFilter-snoozed" onclick="showList('snoozed')" class="px-2.5 py-1 rounded-lg font-bold transition shrink-0">💤 Snoozed</button>
           <button id="tabFilter-declined" onclick="showList('declined')" class="px-2.5 py-1 rounded-lg font-bold transition shrink-0">🔴 Declined</button>
 
@@ -1168,6 +1320,178 @@
       </div>
     </div>
 
+    <!-- APPLICATION UPSERT MODAL (TAB 6) -->
+    <div id="applicationModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+      <div class="bg-card border border-border rounded-2xl w-full max-w-2xl max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="p-3.5 border-b border-border flex items-center justify-between bg-surface/50 shrink-0">
+          <div class="flex items-center gap-2">
+            <span class="text-base">🎓</span>
+            <div>
+              <h3 id="appModalTitle" class="text-sm font-bold text-white">Promote / Edit PhD Application</h3>
+              <p class="text-[10px] text-gray-400">Saved directly to Tab 6 (Applications_Tracker) + Audit_Log</p>
+            </div>
+          </div>
+          <button type="button" onclick="closeApplicationModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-surface border border-border/60 transition">
+            <i class="fa-solid fa-xmark text-xs"></i>
+          </button>
+        </div>
+
+        <div class="p-4 space-y-3 overflow-y-auto text-xs">
+          <input type="hidden" id="appEditId">
+          <input type="hidden" id="appEditRow">
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-[10px] font-bold text-gray-400 block mb-1">University *</label>
+              <input type="text" id="appUniversity" placeholder="e.g., University of Maryland"
+                     class="w-full bg-surface border border-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+            </div>
+            <div>
+              <label class="text-[10px] font-bold text-gray-400 block mb-1">PI Name *</label>
+              <input type="text" id="appPiName" placeholder="e.g., Prof. Abba Gumel"
+                     class="w-full bg-surface border border-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+            </div>
+            <div>
+              <label class="text-[10px] font-bold text-gray-400 block mb-1">Department</label>
+              <input type="text" id="appDepartment" placeholder="e.g., Applied Mathematics"
+                     class="w-full bg-surface border border-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+            </div>
+            <div>
+              <label class="text-[10px] font-bold text-gray-400 block mb-1">Country</label>
+              <input type="text" id="appCountry" placeholder="e.g., USA, UK, Canada, Germany"
+                     class="w-full bg-surface border border-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="sm:col-span-2">
+              <label class="text-[10px] font-bold text-gray-400 block mb-1">Program / Portal URL</label>
+              <input type="url" id="appPortalUrl" placeholder="https://..."
+                     class="w-full bg-surface border border-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+            </div>
+            <div>
+              <label class="text-[10px] font-bold text-gray-400 block mb-1">Stage</label>
+              <select id="appStage" class="w-full bg-surface border border-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+                <option value="Preparing">Preparing</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Submitted">Submitted</option>
+                <option value="Interview">Interview</option>
+                <option value="Offer">Offer</option>
+                <option value="Rejected">Rejected</option>
+                <option value="Withdrawn">Withdrawn</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-[10px] font-bold text-gray-400 block mb-1">Local Deadline (ISO YYYY-MM-DDTHH:mm)</label>
+              <input type="datetime-local" id="appDeadlineIso"
+                     class="w-full bg-surface border border-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+            </div>
+            <div>
+              <label class="text-[10px] font-bold text-gray-400 block mb-1">Program IANA Timezone</label>
+              <select id="appTimezone" class="w-full bg-surface border border-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+                <option value="America/New_York">America/New_York (US East)</option>
+                <option value="America/Chicago">America/Chicago (US Central)</option>
+                <option value="America/Denver">America/Denver (US Mountain)</option>
+                <option value="America/Los_Angeles">America/Los_Angeles (US West)</option>
+                <option value="America/Toronto">America/Toronto (Canada East)</option>
+                <option value="America/Vancouver">America/Vancouver (Canada West)</option>
+                <option value="Europe/London">Europe/London (UK)</option>
+                <option value="Europe/Berlin">Europe/Berlin (Central EU)</option>
+                <option value="Europe/Paris">Europe/Paris (France)</option>
+                <option value="Europe/Zurich">Europe/Zurich (Switzerland)</option>
+                <option value="Europe/Amsterdam">Europe/Amsterdam (Netherlands)</option>
+                <option value="Europe/Stockholm">Europe/Stockholm (Sweden)</option>
+                <option value="Australia/Sydney">Australia/Sydney</option>
+                <option value="Australia/Melbourne">Australia/Melbourne</option>
+                <option value="Asia/Singapore">Asia/Singapore</option>
+                <option value="Asia/Tokyo">Asia/Tokyo</option>
+                <option value="Asia/Dhaka">Asia/Dhaka (+06)</option>
+                <option value="UTC">UTC</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label class="text-[10px] font-bold text-gray-400 block mb-1">Fee & Waiver Status</label>
+              <input type="text" id="appFeeWaiver" placeholder="e.g., $75 / Fee Waiver Requested"
+                     class="w-full bg-surface border border-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+            </div>
+            <div>
+              <label class="text-[10px] font-bold text-gray-400 block mb-1">English / GRE Status</label>
+              <input type="text" id="appEnglishGre" placeholder="e.g., IELTS Sent / GRE Optional"
+                     class="w-full bg-surface border border-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+            </div>
+            <div>
+              <label class="text-[10px] font-bold text-gray-400 block mb-1">Scholarship Name</label>
+              <input type="text" id="appScholarship" placeholder="e.g., Dept TA/RA / Rhodes"
+                     class="w-full bg-surface border border-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+            </div>
+          </div>
+
+          <!-- Document Checklist -->
+          <div class="p-3 bg-surface/60 border border-border/80 rounded-xl space-y-2">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-300">Documents Checklist</div>
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
+              <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="appDocCv" class="accent-indigo-500"> CV</label>
+              <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="appDocSop" class="accent-indigo-500"> SOP</label>
+              <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="appDocTranscripts" class="accent-indigo-500"> Transcripts</label>
+              <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="appDocEnglishGre" class="accent-indigo-500"> English/GRE</label>
+              <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="appDocProposal" class="accent-indigo-500"> Proposal</label>
+            </div>
+          </div>
+
+          <!-- 3-Referee Slots -->
+          <div class="p-3 bg-surface/60 border border-border/80 rounded-xl space-y-2">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-300">3 Referees (Auto-Filled From Existing Apps)</div>
+            <div class="space-y-2">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                <input type="text" id="appRefName0" placeholder="Referee 1 Name" class="bg-card border border-border rounded-lg px-2.5 py-1.5 text-xs text-white">
+                <input type="email" id="appRefEmail0" placeholder="referee1@univ.edu" class="bg-card border border-border rounded-lg px-2.5 py-1.5 text-xs text-white">
+                <select id="appRefStatus0" class="bg-card border border-border rounded-lg px-2 py-1.5 text-xs text-white">
+                  <option value="Not Asked">Not Asked</option>
+                  <option value="Asked">Asked</option>
+                  <option value="Portal Sent">Portal Sent</option>
+                  <option value="Submitted">Submitted</option>
+                </select>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                <input type="text" id="appRefName1" placeholder="Referee 2 Name" class="bg-card border border-border rounded-lg px-2.5 py-1.5 text-xs text-white">
+                <input type="email" id="appRefEmail1" placeholder="referee2@univ.edu" class="bg-card border border-border rounded-lg px-2.5 py-1.5 text-xs text-white">
+                <select id="appRefStatus1" class="bg-card border border-border rounded-lg px-2 py-1.5 text-xs text-white">
+                  <option value="Not Asked">Not Asked</option>
+                  <option value="Asked">Asked</option>
+                  <option value="Portal Sent">Portal Sent</option>
+                  <option value="Submitted">Submitted</option>
+                </select>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                <input type="text" id="appRefName2" placeholder="Referee 3 Name" class="bg-card border border-border rounded-lg px-2.5 py-1.5 text-xs text-white">
+                <input type="email" id="appRefEmail2" placeholder="referee3@univ.edu" class="bg-card border border-border rounded-lg px-2.5 py-1.5 text-xs text-white">
+                <select id="appRefStatus2" class="bg-card border border-border rounded-lg px-2 py-1.5 text-xs text-white">
+                  <option value="Not Asked">Not Asked</option>
+                  <option value="Asked">Asked</option>
+                  <option value="Portal Sent">Portal Sent</option>
+                  <option value="Submitted">Submitted</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-3.5 border-t border-border bg-surface/50 flex items-center justify-end gap-2 shrink-0">
+          <button type="button" onclick="closeApplicationModal()" class="px-3.5 py-2 rounded-xl bg-surface hover:bg-border text-gray-300 border border-border text-xs font-semibold transition">Cancel</button>
+          <button type="button" onclick="saveApplicationModal()" id="btnSaveAppModal"
+                  class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow transition active:scale-95 flex items-center gap-1.5">
+            <i class="fa-solid fa-floppy-disk"></i> Save Application
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- FLOATING ACTION BUTTON (GEMINI CRM ASSISTANT) -->
     <button id="btnOpenChatbot" onclick="openChatbot()" title="Open Gemini PhD CRM Assistant"
             class="fixed bottom-20 right-4 z-40 w-12 h-12 rounded-full bg-gradient-to-tr from-indigo-600 via-purple-600 to-pink-500 hover:from-indigo-500 hover:to-pink-400 text-white flex items-center justify-center shadow-xl shadow-indigo-600/40 ring-2 ring-indigo-400/40 animate-pulse transition active:scale-95 sm:bottom-6 sm:right-6">
@@ -1239,6 +1563,10 @@
       const modal = document.getElementById('listModal');
       if (modal && !modal.classList.contains('hidden')) {
         renderModalView();
+      }
+      const fuView = document.getElementById('viewFollowUps');
+      if (fuView && !fuView.classList.contains('hidden')) {
+        renderFollowUpsView();
       }
     }
 
@@ -1552,7 +1880,7 @@
                 </a>
                 <i class="fa-solid fa-chevron-down text-[9px] text-gray-500 transition-transform duration-200" id="chev-${idx}"></i>
                 ${unansweredBadge}
-                ${prioBadge}
+                ${typeof renderActionPriorityBadge === 'function' ? renderActionPriorityBadge(getActionPriorityInfo(p).priority, []) : prioBadge}
                 ${countryBadge}
                 ${fundingBadge}
                 ${isDeadlineActive ? `
@@ -1792,6 +2120,10 @@
                   <i class="fa-solid fa-moon text-amber-400 text-[9px]"></i> 💤 Snooze Follow-Up
                 </button>
               ` : ''}
+              <button onclick="event.stopPropagation(); promoteToAppFromList('${idx}', '${esc(profName)}', ${p.row || idx})"
+                      class="px-2.5 py-1 rounded-lg ${isPositiveOrNeutral ? 'bg-purple-600 hover:bg-purple-500 text-white shadow' : 'bg-purple-600/25 hover:bg-purple-600/45 text-purple-200 border border-purple-500/40'} text-[10px] font-bold flex items-center gap-1 transition active:scale-95">
+                🎓 Promote to App
+              </button>
               <a href="${esc(safeUrl(directProfileUrl))}" target="_blank" rel="noopener noreferrer"
                  class="px-2.5 py-1 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 border border-indigo-500/30 text-[10px] font-bold flex items-center gap-1 transition">
                 <i class="fa-solid fa-graduation-cap text-[9px]"></i> 🎓 Profile ↗
@@ -2195,7 +2527,13 @@ ${esc(body || '(No email body content)')}
     // Helper to resolve professor object across active lists
     function resolveProfRecord(idx, profName, row) {
       let p = null;
-      if (idx !== undefined && currentModalRenderedList && currentModalRenderedList[idx]) {
+      if (typeof idx === 'string' && idx.startsWith('fu-')) {
+        const fuIdx = parseInt(idx.slice(3), 10);
+        if (!isNaN(fuIdx) && typeof currentFollowUpsRenderedList !== 'undefined' && currentFollowUpsRenderedList[fuIdx]) {
+          p = currentFollowUpsRenderedList[fuIdx];
+        }
+      }
+      if (!p && idx !== undefined && currentModalRenderedList && currentModalRenderedList[idx]) {
         p = currentModalRenderedList[idx];
       }
       if (!p && profName) {
@@ -2318,11 +2656,15 @@ ${esc(body || '(No email body content)')}
           target.last_contact = today;
           target.last_contact_date = today;
           target.status = 'No Reply';
+          if (res.followups_sent !== undefined) target.followups_sent = Number(res.followups_sent) || 0;
+          else target.followups_sent = (Number(target.followups_sent) || 0) + 1;
           target.notes = res.notes || (target.notes ? `${target.notes}\n[${today} Sent by Me (Follow-Up)]: 2nd Follow-Up sent via Gmail on ${today}` : `[${today} Sent by Me (Follow-Up)]: 2nd Follow-Up sent via Gmail on ${today}`);
+          refreshLeadClassification(target);
         }
         closeComposer(idx);
         showToast(`✅ Follow-up marked sent for ${profName}!`);
         renderModalView();
+        renderFollowUpsView();
         fetchLiveStats();
       } catch (e) {
         showToast(`❌ Failed to mark follow-up: ${e.message}`);
@@ -2352,10 +2694,13 @@ ${esc(body || '(No email body content)')}
         if (target) {
           target.status = newStatus;
           target.last_contact = today;
+          target.my_response_status = res.my_response_status || (isHandled ? 'Pending My Reply' : 'Replied');
           target.notes = res.notes || target.notes;
+          refreshLeadClassification(target);
         }
         showToast(`✅ ${profName} marked as ${newStatus}!`);
         renderModalView();
+        renderFollowUpsView();
         fetchLiveStats();
       } catch (e) {
         showToast(`❌ Failed to update handled status: ${e.message}`);
@@ -2386,11 +2731,15 @@ ${esc(body || '(No email body content)')}
           target.status = status;
           target.last_contact = date;
           target.last_contact_date = date;
+          if (res.followups_sent !== undefined) target.followups_sent = Number(res.followups_sent) || 0;
+          if (res.my_response_status !== undefined) target.my_response_status = res.my_response_status;
           target.notes = res.notes || target.notes;
+          refreshLeadClassification(target);
         }
         toggleManualCommForm(idx);
         showToast(`✅ Communication logged for ${profName}!`);
         renderModalView();
+        renderFollowUpsView();
         fetchLiveStats();
       } catch (e) {
         showToast(`❌ Logging failed: ${e.message}`);
@@ -2447,8 +2796,8 @@ ${esc(body || '(No email body content)')}
     }
 
     // 3. Focused Interview Prep Mode Engine
-    function openInterviewPrep(idx) {
-      const p = (globalSentProfs || [])[idx];
+    function openInterviewPrep(idx, expectedProf, row) {
+      const p = resolveProfRecord(idx, expectedProf, row) || (globalSentProfs || [])[idx];
       if (!p) return;
       activePrepLead = p;
 
@@ -2840,7 +3189,7 @@ ${esc(body || '(No email body content)')}
       const title = document.getElementById('listTitle');
 
       const isScrapedMode = currentModalFilter.startsWith('scraped_');
-      const outreachIds = ['drafts', 'all', 'positive', 'neutral', 'deadlines', 'followup-a', 'followup-b', 'snoozed', 'declined'];
+      const outreachIds = ['drafts', 'all', 'positive', 'neutral', 'deadlines', 'followup-b', 'followup-a', 'followup-c', 'snoozed', 'declined'];
       const scrapedIds = ['scraped-all', 'scraped-week', 'scraped-today', 'scraped-pending', 'scraped-approved', 'scraped-rejected'];
 
       if (isScrapedMode) {
@@ -2882,8 +3231,9 @@ ${esc(body || '(No email body content)')}
         { id: 'positive', key: 'positive' },
         { id: 'neutral', key: 'neutral' },
         { id: 'deadlines', key: 'deadlines' },
-        { id: 'followup-a', key: 'followup_unanswered' },
-        { id: 'followup-b', key: 'followup_replied' },
+        { id: 'followup-b', key: 'followup_b' },
+        { id: 'followup-a', key: 'followup_a' },
+        { id: 'followup-c', key: 'followup_c' },
         { id: 'snoozed', key: 'snoozed' },
         { id: 'declined', key: 'declined' },
         { id: 'scraped-all', key: 'scraped_all' },
@@ -2897,9 +3247,10 @@ ${esc(body || '(No email body content)')}
       allFilterButtons.forEach(t => {
         const btn = document.getElementById('tabFilter-' + t.id);
         if (btn) {
-          const isMatch = t.key === currentModalFilter || 
-                          (t.id === 'all' && currentModalFilter === 'sent') || 
-                          (t.id === 'followup-a' && currentModalFilter === 'followup');
+          const isMatch = t.key === currentModalFilter ||
+                          (t.id === 'all' && currentModalFilter === 'sent') ||
+                          (t.id === 'followup-a' && (currentModalFilter === 'followup' || currentModalFilter === 'followup_unanswered')) ||
+                          (t.id === 'followup-b' && currentModalFilter === 'followup_replied');
           if (isMatch) {
             btn.className = "px-2.5 py-1 rounded-lg font-bold bg-indigo-600 text-white shadow text-[10px] transition shrink-0";
           } else {
@@ -3012,13 +3363,14 @@ ${esc(body || '(No email body content)')}
         { id: 'positive', key: 'positive', title: '<i class="fa-solid fa-thumbs-up text-emerald-400 mr-2"></i> Positive Replies' },
         { id: 'neutral', key: 'neutral', title: '<i class="fa-solid fa-clock text-cyan-400 mr-2"></i> Neutral / Redirects' },
         { id: 'deadlines', key: 'deadlines', title: '<i class="fa-solid fa-calendar-days text-purple-400 mr-2"></i> Deadlines & Portals' },
-        { id: 'followup-a', key: 'followup_unanswered', title: '<i class="fa-solid fa-clock-rotate-left text-amber-400 mr-2"></i> Category A: Unanswered Outbound' },
-        { id: 'followup-b', key: 'followup_replied', title: '<i class="fa-solid fa-inbox text-emerald-400 mr-2"></i> Category B: Replied — Needs My Response' },
+        { id: 'followup-b', key: 'followup_b', title: '<i class="fa-solid fa-fire text-rose-400 mr-2"></i> Queue B: I Owe a Reply' },
+        { id: 'followup-a', key: 'followup_a', title: '<i class="fa-solid fa-bell text-amber-400 mr-2"></i> Queue A: No Reply Yet' },
+        { id: 'followup-c', key: 'followup_c', title: '<i class="fa-solid fa-hourglass-half text-sky-400 mr-2"></i> Queue C: Waiting on PI' },
         { id: 'snoozed', key: 'snoozed', title: '<i class="fa-solid fa-moon text-amber-400 mr-2"></i> Snoozed Leads' },
         { id: 'declined', key: 'declined', title: '<i class="fa-solid fa-ban text-rose-400 mr-2"></i> Declined Leads' }
       ];
 
-      const currentTab = tabs.find(t => t.key === currentModalFilter || (currentModalFilter === 'followup' && t.id === 'followup-a')) || tabs[0];
+      const currentTab = tabs.find(t => t.key === currentModalFilter || (currentModalFilter === 'followup_replied' && t.id === 'followup-b') || ((currentModalFilter === 'followup' || currentModalFilter === 'followup_unanswered') && t.id === 'followup-a')) || tabs[0];
       title.innerHTML = currentTab.title;
 
       if (currentModalFilter === 'drafts') {
@@ -3080,24 +3432,12 @@ ${esc(body || '(No email body content)')}
 
           return hasValidDeadline || hasPortal || hasNotesDeadline;
         });
-      } else if (currentModalFilter === 'followup_unanswered' || currentModalFilter === 'followup') {
-        list = list.filter(p => {
-          const s = (typeof p === 'object' && p !== null ? (p.status || '') : '').toLowerCase();
-          const isSnoozed = p && p.snooze_until && today < p.snooze_until;
-          if (isSnoozed) return false;
-          if (s.includes('pos') || s.includes('accept') || s.includes('dec') || s.includes('rej') || s.includes('bounce') || s.includes('handled')) return false;
-          return !s || s === 'no reply' || s === 'pending' || s === 'sent' || s.includes('follow');
-        });
-      } else if (currentModalFilter === 'followup_replied') {
-        list = list.filter(p => {
-          const s = (typeof p === 'object' && p !== null ? (p.status || '') : '').toLowerCase();
-          const isSnoozed = p && p.snooze_until && today < p.snooze_until;
-          if (isSnoozed) return false;
-          if (s.includes('dec') || s.includes('rej') || s.includes('bounce')) return false;
-          const isReplied = s.includes('pos') || s.includes('accept') || s.includes('neut') || s.includes('redir') || s.includes('apply') || s.includes('interview') || s.includes('call') || s.includes('replied');
-          const isHandled = s.includes('handled') || s.includes('closed');
-          return isReplied && !isHandled;
-        });
+      } else if (currentModalFilter === 'followup_a' || currentModalFilter === 'followup_unanswered' || currentModalFilter === 'followup') {
+        list = list.filter(p => getFollowUpQueue(p) === 'A');
+      } else if (currentModalFilter === 'followup_b' || currentModalFilter === 'followup_replied') {
+        list = list.filter(p => getFollowUpQueue(p) === 'B');
+      } else if (currentModalFilter === 'followup_c') {
+        list = list.filter(p => getFollowUpQueue(p) === 'C');
       } else if (currentModalFilter === 'snoozed') {
         list = list.filter(p => {
           return p && p.snooze_until && today < p.snooze_until;
@@ -3266,6 +3606,7 @@ ${esc(body || '(No email body content)')}
         if (document.getElementById('statRejected')) document.getElementById('statRejected').innerText = (j.stats && j.stats.rejected !== undefined) ? j.stats.rejected : 0;
         if (document.getElementById('statSent')) document.getElementById('statSent').innerText = j.stats.sent || 0;
         if (document.getElementById('statPositive')) document.getElementById('statPositive').innerText = j.stats.positive || 0;
+        renderDaemonStrip(j.daemonHealth || {});
         
         // Backend Version Stamp Check
         const warnBanner = document.getElementById('backendVersionWarning');
@@ -3307,6 +3648,17 @@ ${esc(body || '(No email body content)')}
         currentCardIndex = 0; 
         swipeHistory = [];
         if (typeof globalSentProfs !== 'undefined') globalSentProfs = j.sentProfs || [];
+        updateFollowUpsQueueBadges();
+        const viewFollowUpsEl = document.getElementById('viewFollowUps');
+        if (viewFollowUpsEl && !viewFollowUpsEl.classList.contains('hidden')) {
+          renderFollowUpsView();
+        }
+        globalApplications = Array.isArray(j.applications) ? j.applications : [];
+        updateApplicationsRiskBadge();
+        const viewAppsEl = document.getElementById('viewApplications');
+        if (viewAppsEl && !viewAppsEl.classList.contains('hidden')) {
+          renderApplicationsView();
+        }
         
         renderCountryBreakdown();
         renderDeck();
@@ -3441,7 +3793,7 @@ ${esc(body || '(No email body content)')}
 
     // Navigation View Switcher
     function switchView(viewName) {
-      const views = ['swipe', 'radar', 'drop', 'manualSent', 'quickReply'];
+      const views = ['swipe', 'followUps', 'radar', 'drop', 'manualSent', 'quickReply', 'applications'];
       views.forEach(v => {
         const el = document.getElementById(`view${v.charAt(0).toUpperCase() + v.slice(1)}`);
         const nav = document.getElementById(`nav${v.charAt(0).toUpperCase() + v.slice(1)}`);
@@ -3479,9 +3831,631 @@ ${esc(body || '(No email body content)')}
         }
       }
 
-      if (viewName === 'radar') {
+      if (viewName === 'followUps') {
+        renderFollowUpsView();
+      } else if (viewName === 'radar') {
         renderRadarView();
+      } else if (viewName === 'applications') {
+        renderApplicationsView();
       }
+    }
+
+    // =========================================================================
+    // TAB 6: APPLICATIONS TRACKER, TIMEZONE ENGINE & 3-REFEREE MATRIX (P1-2)
+    // =========================================================================
+    let globalApplications = [];
+    let currentAppsSubtab = 'programs';
+    const DOC_KEYS = [
+      { key: 'cv', label: 'CV' },
+      { key: 'sop', label: 'SOP' },
+      { key: 'transcripts', label: 'Transcripts' },
+      { key: 'english_gre', label: 'English/GRE' },
+      { key: 'proposal', label: 'Proposal' }
+    ];
+    const REFEREE_STATUS_CYCLE = ['Not Asked', 'Asked', 'Portal Sent', 'Submitted'];
+
+    function countryToTimezone(country) {
+      const c = String(country || '').trim();
+      if (/^usa$/i.test(c) || /united states/i.test(c)) return 'America/New_York';
+      if (/^canada$/i.test(c)) return 'America/Toronto';
+      if (/^uk$/i.test(c) || /united kingdom/i.test(c)) return 'Europe/London';
+      if (/^(germany|france|netherlands|switzerland|italy|spain|sweden|austria|belgium|norway|denmark)$/i.test(c)) return 'Europe/Berlin';
+      if (/^australia$/i.test(c)) return 'Australia/Sydney';
+      if (/^singapore$/i.test(c)) return 'Asia/Singapore';
+      if (/^japan$/i.test(c)) return 'Asia/Tokyo';
+      return 'UTC';
+    }
+
+    function extractBestDeadlineISO(rawDeadline) {
+      const s = String(rawDeadline || '').trim();
+      if (!s || /^(rolling|n\/a|none|closed|unknown)/i.test(s)) return '';
+      const isoMatch = s.match(/(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
+      if (isoMatch) {
+        return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}T${isoMatch[4] || '23'}:${isoMatch[5] || '59'}`;
+      }
+      const monthNames = { jan: '01', january: '01', feb: '02', february: '02', mar: '03', march: '03', apr: '04', april: '04', may: '05', jun: '06', june: '06', jul: '07', july: '07', aug: '08', august: '08', sep: '09', sept: '09', september: '09', oct: '10', october: '10', nov: '11', november: '11', dec: '12', december: '12' };
+      const mdy = s.match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(202[6-9])?/i);
+      if (mdy) {
+        const mm = monthNames[mdy[1].toLowerCase()];
+        const dd = String(mdy[2]).padStart(2, '0');
+        const yyyy = mdy[3] || (Number(mm) >= 8 ? '2026' : '2027');
+        return `${yyyy}-${mm}-${dd}T23:59`;
+      }
+      const dmy = s.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?),?\s*(202[6-9])?/i);
+      if (dmy) {
+        const mm = monthNames[dmy[2].toLowerCase()];
+        const dd = String(dmy[1]).padStart(2, '0');
+        const yyyy = dmy[3] || (Number(mm) >= 8 ? '2026' : '2027');
+        return `${yyyy}-${mm}-${dd}T23:59`;
+      }
+      const my = s.match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(202[6-9])/i);
+      if (my) {
+        const mm = monthNames[my[1].toLowerCase()];
+        return `${my[2]}-${mm}-01T23:59`;
+      }
+      return '';
+    }
+
+    function _tzWallParts(ms, timeZone) {
+      const fmt = new Intl.DateTimeFormat('en-CA', {
+        timeZone: timeZone || 'UTC',
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+      });
+      const parts = {};
+      fmt.formatToParts(new Date(ms)).forEach(pt => { if (pt.type !== 'literal') parts[pt.type] = Number(pt.value); });
+      return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour === 24 ? 0 : parts.hour, parts.minute, 0);
+    }
+
+    function parseDeadlineInstant(deadlineIso, ianaTz) {
+      const raw = String(deadlineIso || '').trim();
+      if (!raw) return null;
+      if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
+        const dt = new Date(raw);
+        return isNaN(dt.getTime()) ? null : dt;
+      }
+      const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
+      if (!m) return null;
+      const wallUtc = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] || '23'), Number(m[5] || '59'), 0);
+      const tz = ianaTz || 'UTC';
+      try {
+        // Two-pass fixed-point resolution using Intl.DateTimeFormat (DST-exact, zero hardcoded offsets)
+        let targetMs = wallUtc - (_tzWallParts(wallUtc, tz) - wallUtc);
+        targetMs = wallUtc - (_tzWallParts(targetMs, tz) - targetMs);
+        return new Date(targetMs);
+      } catch (e) {
+        return new Date(wallUtc);
+      }
+    }
+
+    function formatDeadlineDisplay(deadlineIso, ianaTz) {
+      const dt = parseDeadlineInstant(deadlineIso, ianaTz);
+      if (!dt) return { localStr: 'No deadline set', dhakaStr: '--', daysRemaining: null, countdownLabel: 'Rolling / Unscheduled', isOverdue: false };
+      const tz = ianaTz || 'UTC';
+      let localStr = deadlineIso;
+      try {
+        localStr = new Intl.DateTimeFormat('en-US', {
+          timeZone: tz, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'
+        }).format(dt);
+      } catch (e) {}
+      const dhakaBase = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Dhaka', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
+      }).format(dt);
+      const dhakaStr = `${dhakaBase} +06`;
+      const diffMs = dt.getTime() - Date.now();
+      const daysRemaining = Math.ceil(diffMs / 86400000);
+      const isOverdue = diffMs < 0;
+      const countdownLabel = isOverdue ? 'OVERDUE' : (daysRemaining <= 0 ? 'Due today' : `Due in ${daysRemaining}d`);
+      return { localStr, dhakaStr, daysRemaining, countdownLabel, isOverdue };
+    }
+
+    function computeAppRisk(app) {
+      const stage = String(app.stage || 'Preparing');
+      const isTerminal = ['Submitted', 'Withdrawn', 'Rejected', 'Interview', 'Offer'].includes(stage);
+      const info = formatDeadlineDisplay(app.deadline_iso, app.iana_timezone);
+      const chk = app.checklist && typeof app.checklist === 'object' ? app.checklist : {};
+      const missingDocs = DOC_KEYS.filter(d => !chk[d.key]).length;
+      const refs = Array.isArray(app.referees) ? app.referees : [];
+      const submittedReferees = refs.filter(r => r && r.status === 'Submitted').length;
+      const atRisk = !isTerminal && info.daysRemaining !== null && info.daysRemaining <= 10 && (missingDocs > 0 || submittedReferees < 3);
+      return { info, missingDocs, submittedReferees, atRisk, isTerminal };
+    }
+
+    function updateApplicationsRiskBadge() {
+      const apps = globalApplications || [];
+      const atRiskApps = apps.filter(a => computeAppRisk(a).atRisk);
+      const badge = document.getElementById('appsRiskBadge');
+      if (badge) {
+        if (atRiskApps.length > 0) {
+          badge.innerText = atRiskApps.length;
+          badge.classList.remove('hidden');
+        } else {
+          badge.classList.add('hidden');
+        }
+      }
+    }
+
+    function setApplicationsSubtab(sub) {
+      currentAppsSubtab = sub === 'referees' ? 'referees' : 'programs';
+      const pBtn = document.getElementById('subtabAppsPrograms');
+      const rBtn = document.getElementById('subtabAppsReferees');
+      const pPane = document.getElementById('appsProgramsPane');
+      const rPane = document.getElementById('appsRefereesPane');
+      if (currentAppsSubtab === 'programs') {
+        if (pBtn) pBtn.className = 'py-1.5 rounded-lg bg-indigo-600 text-white shadow transition text-center';
+        if (rBtn) rBtn.className = 'py-1.5 rounded-lg text-gray-400 hover:text-white transition text-center';
+        if (pPane) pPane.classList.remove('hidden');
+        if (rPane) rPane.classList.add('hidden');
+      } else {
+        if (rBtn) rBtn.className = 'py-1.5 rounded-lg bg-indigo-600 text-white shadow transition text-center';
+        if (pBtn) pBtn.className = 'py-1.5 rounded-lg text-gray-400 hover:text-white transition text-center';
+        if (rPane) rPane.classList.remove('hidden');
+        if (pPane) pPane.classList.add('hidden');
+      }
+      renderApplicationsView();
+    }
+
+    function getDefaultSavedReferees() {
+      const seen = new Map();
+      (globalApplications || []).forEach(app => {
+        (app.referees || []).forEach(r => {
+          const name = String(r && r.name || '').trim();
+          const email = String(r && r.email || '').trim();
+          if (!name && !email) return;
+          const k = (email || name).toLowerCase();
+          if (!seen.has(k) && seen.size < 3) {
+            seen.set(k, { name, email, status: 'Not Asked' });
+          }
+        });
+      });
+      const out = Array.from(seen.values());
+      while (out.length < 3) out.push({ name: '', email: '', status: 'Not Asked' });
+      return out;
+    }
+
+    function promoteToAppFromList(idx, profName, row) {
+      const p = resolveProfRecord(idx, profName, row) || {};
+      const name = p.prof || p.name || profName || '';
+      const rawInst = String(p.inst || p.institution || p.meta || '').trim();
+      const parts = rawInst.split('|');
+      const univ = (parts[0] || '').trim();
+      const dept = (parts[1] || '').trim();
+      const email = p.email || p.recipient_email || '';
+      const country = p.country || extractCountry(rawInst, email);
+      const portalUrl = p.portal || p.portal_link || p.dept_link || '';
+      const dlIso = extractBestDeadlineISO(p.deadline || p.app_deadline || '');
+      const tz = countryToTimezone(country);
+
+      const modal = document.getElementById('listModal');
+      if (modal && !modal.classList.contains('hidden')) closeListModal();
+
+      openApplicationModal({
+        app_id: '',
+        row: '',
+        pi_name: name,
+        university: univ,
+        country: country,
+        department: dept,
+        portal_url: portalUrl,
+        deadline_iso: dlIso,
+        iana_timezone: tz,
+        fee_waiver: extractFunding(p.notes || '', '', rawInst),
+        checklist: { cv: false, sop: false, transcripts: false, english_gre: false, proposal: false },
+        english_gre: '',
+        scholarship: '',
+        referees: getDefaultSavedReferees(),
+        stage: 'Preparing'
+      });
+    }
+
+    function openApplicationModal(appOrNull) {
+      const app = appOrNull || {
+        app_id: '',
+        row: '',
+        pi_name: '',
+        university: '',
+        country: 'USA',
+        department: '',
+        portal_url: '',
+        deadline_iso: '',
+        iana_timezone: 'America/New_York',
+        fee_waiver: '',
+        checklist: { cv: false, sop: false, transcripts: false, english_gre: false, proposal: false },
+        english_gre: '',
+        scholarship: '',
+        referees: getDefaultSavedReferees(),
+        stage: 'Preparing'
+      };
+      document.getElementById('appModalTitle').innerText = app.app_id ? `Edit Application (${app.app_id})` : 'Promote / Add PhD Application';
+      document.getElementById('appEditId').value = app.app_id || '';
+      document.getElementById('appEditRow').value = app.row || '';
+      document.getElementById('appUniversity').value = app.university || '';
+      document.getElementById('appPiName').value = app.pi_name || '';
+      document.getElementById('appDepartment').value = app.department || '';
+      document.getElementById('appCountry').value = app.country || '';
+      document.getElementById('appPortalUrl').value = app.portal_url || '';
+      document.getElementById('appStage').value = app.stage || 'Preparing';
+
+      const dlVal = String(app.deadline_iso || '').trim();
+      document.getElementById('appDeadlineIso').value = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(dlVal) ? dlVal.slice(0, 16) : '';
+
+      const tzSel = document.getElementById('appTimezone');
+      const tzVal = app.iana_timezone || countryToTimezone(app.country);
+      if (tzSel && !Array.from(tzSel.options).some(o => o.value === tzVal)) {
+        const opt = document.createElement('option');
+        opt.value = tzVal;
+        opt.text = tzVal;
+        tzSel.appendChild(opt);
+      }
+      if (tzSel) tzSel.value = tzVal;
+
+      document.getElementById('appFeeWaiver').value = app.fee_waiver || '';
+      document.getElementById('appEnglishGre').value = app.english_gre || '';
+      document.getElementById('appScholarship').value = app.scholarship || '';
+
+      const chk = app.checklist && typeof app.checklist === 'object' ? app.checklist : {};
+      document.getElementById('appDocCv').checked = Boolean(chk.cv);
+      document.getElementById('appDocSop').checked = Boolean(chk.sop);
+      document.getElementById('appDocTranscripts').checked = Boolean(chk.transcripts);
+      document.getElementById('appDocEnglishGre').checked = Boolean(chk.english_gre);
+      document.getElementById('appDocProposal').checked = Boolean(chk.proposal);
+
+      const refs = Array.isArray(app.referees) ? app.referees : [];
+      for (let i = 0; i < 3; i++) {
+        const r = refs[i] || {};
+        document.getElementById('appRefName' + i).value = r.name || '';
+        document.getElementById('appRefEmail' + i).value = r.email || '';
+        document.getElementById('appRefStatus' + i).value = r.status || 'Not Asked';
+      }
+
+      document.getElementById('applicationModal').classList.remove('hidden');
+    }
+
+    function closeApplicationModal() {
+      const m = document.getElementById('applicationModal');
+      if (m) m.classList.add('hidden');
+    }
+
+    async function saveApplicationModal() {
+      const university = document.getElementById('appUniversity').value.trim();
+      const pi_name = document.getElementById('appPiName').value.trim();
+      if (!university && !pi_name) {
+        alert('Please enter at least a University or PI Name.');
+        return;
+      }
+      const referees = [];
+      for (let i = 0; i < 3; i++) {
+        const name = document.getElementById('appRefName' + i).value.trim();
+        const email = document.getElementById('appRefEmail' + i).value.trim();
+        const status = document.getElementById('appRefStatus' + i).value || 'Not Asked';
+        if (name || email) referees.push({ name, email, status });
+      }
+      const payload = {
+        action: 'upsert_application',
+        app_id: document.getElementById('appEditId').value.trim(),
+        row: document.getElementById('appEditRow').value.trim() ? Number(document.getElementById('appEditRow').value) : '',
+        pi_name,
+        university,
+        country: document.getElementById('appCountry').value.trim(),
+        department: document.getElementById('appDepartment').value.trim(),
+        portal_url: document.getElementById('appPortalUrl').value.trim(),
+        deadline_iso: document.getElementById('appDeadlineIso').value.trim(),
+        iana_timezone: document.getElementById('appTimezone').value || 'UTC',
+        fee_waiver: document.getElementById('appFeeWaiver').value.trim(),
+        checklist: {
+          cv: document.getElementById('appDocCv').checked,
+          sop: document.getElementById('appDocSop').checked,
+          transcripts: document.getElementById('appDocTranscripts').checked,
+          english_gre: document.getElementById('appDocEnglishGre').checked,
+          proposal: document.getElementById('appDocProposal').checked
+        },
+        english_gre: document.getElementById('appEnglishGre').value.trim(),
+        scholarship: document.getElementById('appScholarship').value.trim(),
+        referees,
+        stage: document.getElementById('appStage').value || 'Preparing'
+      };
+      const btn = document.getElementById('btnSaveAppModal');
+      if (btn) btn.disabled = true;
+      showToast('⏳ Saving application...');
+      try {
+        const res = await postGAS(payload);
+        const saved = Object.assign({}, payload, { app_id: res.app_id, row: res.row });
+        delete saved.action;
+        const idx = (globalApplications || []).findIndex(a => a.app_id === res.app_id || (payload.app_id && a.app_id === payload.app_id));
+        if (idx >= 0) globalApplications[idx] = saved;
+        else globalApplications.push(saved);
+        closeApplicationModal();
+        updateApplicationsRiskBadge();
+        renderApplicationsView();
+        showToast(`✅ Application saved (${res.app_id})!`);
+      } catch (e) {
+        showToast('❌ Failed saving application: ' + e.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function persistApplicationMutation(app, toastMsg) {
+      const res = await postGAS({
+        action: 'upsert_application',
+        app_id: app.app_id,
+        row: app.row || '',
+        pi_name: app.pi_name,
+        university: app.university,
+        country: app.country,
+        department: app.department,
+        portal_url: app.portal_url,
+        deadline_iso: app.deadline_iso,
+        iana_timezone: app.iana_timezone,
+        fee_waiver: app.fee_waiver,
+        checklist: app.checklist,
+        english_gre: app.english_gre,
+        scholarship: app.scholarship,
+        referees: app.referees,
+        stage: app.stage
+      });
+      app.app_id = res.app_id || app.app_id;
+      app.row = res.row || app.row;
+      updateApplicationsRiskBadge();
+      if (toastMsg) showToast(toastMsg);
+    }
+
+    async function toggleAppChecklistDoc(appId, docKey) {
+      const app = (globalApplications || []).find(a => a.app_id === appId);
+      if (!app) return;
+      if (!app.checklist || typeof app.checklist !== 'object') app.checklist = {};
+      const prev = Boolean(app.checklist[docKey]);
+      app.checklist[docKey] = !prev;
+      renderApplicationsView();
+      updateApplicationsRiskBadge();
+      try {
+        await persistApplicationMutation(app, `✅ Updated checklist for ${app.university}`);
+      } catch (e) {
+        app.checklist[docKey] = prev;
+        renderApplicationsView();
+        updateApplicationsRiskBadge();
+        showToast('❌ Checklist update failed: ' + e.message);
+      }
+    }
+
+    async function cycleRefereeStatus(appId, refIdx) {
+      const app = (globalApplications || []).find(a => a.app_id === appId);
+      if (!app || !Array.isArray(app.referees) || !app.referees[refIdx]) return;
+      const cur = app.referees[refIdx].status || 'Not Asked';
+      const next = REFEREE_STATUS_CYCLE[(REFEREE_STATUS_CYCLE.indexOf(cur) + 1) % REFEREE_STATUS_CYCLE.length];
+      app.referees[refIdx].status = next;
+      renderApplicationsView();
+      updateApplicationsRiskBadge();
+      try {
+        await persistApplicationMutation(app, `✅ Referee marked ${next} for ${app.university}`);
+      } catch (e) {
+        app.referees[refIdx].status = cur;
+        renderApplicationsView();
+        updateApplicationsRiskBadge();
+        showToast('❌ Referee update failed: ' + e.message);
+      }
+    }
+
+    function buildRefereeReminderEmail(refGroup) {
+      const pending = refGroup.entries.filter(e => (e.ref.status || 'Not Asked') !== 'Submitted');
+      const lines = pending.map((e, i) => {
+        const dl = formatDeadlineDisplay(e.app.deadline_iso, e.app.iana_timezone);
+        const dlText = e.app.deadline_iso ? `${dl.localStr} (Dhaka: ${dl.dhakaStr})` : 'Rolling / Unscheduled';
+        return `${i + 1}. ${e.app.university}${e.app.department ? ' (' + e.app.department + ')' : ''}${e.app.pi_name ? ' - PI: ' + e.app.pi_name : ''}\n   Deadline: ${dlText}${e.app.portal_url ? '\n   Portal: ' + e.app.portal_url : ''}`;
+      });
+      const subject = `PhD Recommendation Letter Reminder (${pending.length} Upcoming Program${pending.length === 1 ? '' : 's'}) - Soumitro Kumar Das`;
+      const body = `Dear ${refGroup.name || 'Professor'},\n\nI hope you are doing well. I am writing with a consolidated, chronological reminder of the upcoming PhD application deadlines for which you kindly agreed to provide a recommendation letter:\n\n${lines.join('\n\n')}\n\nPlease let me know if you need my updated CV, Statement of Purpose, or portal links re-sent.\n\nThank you very much for your continued support and guidance.\n\nBest regards,\nSoumitro Kumar Das (Shuvro)`;
+      return { subject, body, pendingCount: pending.length };
+    }
+
+    function copyRefereeReminder(groupIdx) {
+      const groups = window.__lastRefereeGroups || [];
+      const g = groups[groupIdx];
+      if (!g) return;
+      const mail = buildRefereeReminderEmail(g);
+      if (mail.pendingCount === 0) {
+        showToast('✅ All letters already submitted for this referee!');
+        return;
+      }
+      copyToClipboard(`Subject: ${mail.subject}\n\n${mail.body}`, `📋 Copied reminder for ${g.name || g.email}`);
+    }
+
+    function emailRefereeReminder(groupIdx) {
+      const groups = window.__lastRefereeGroups || [];
+      const g = groups[groupIdx];
+      if (!g) return;
+      const mail = buildRefereeReminderEmail(g);
+      if (mail.pendingCount === 0) {
+        showToast('✅ All letters already submitted for this referee!');
+        return;
+      }
+      const href = `mailto:${encodeURIComponent(g.email || '')}?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(mail.body)}`;
+      window.open(href, '_blank', 'noopener');
+    }
+
+    function renderApplicationsView() {
+      const apps = globalApplications || [];
+      updateApplicationsRiskBadge();
+
+      const activeApps = apps.filter(a => !['Submitted', 'Withdrawn', 'Rejected'].includes(a.stage || 'Preparing'));
+      const submittedApps = apps.filter(a => (a.stage || '') === 'Submitted');
+      const atRiskList = apps.map(a => ({ app: a, risk: computeAppRisk(a) })).filter(x => x.risk.atRisk);
+
+      const statAct = document.getElementById('appsStatActive');
+      const statSub = document.getElementById('appsStatSubmitted');
+      const statRisk = document.getElementById('appsStatRisk');
+      if (statAct) statAct.innerText = activeApps.length;
+      if (statSub) statSub.innerText = submittedApps.length;
+      if (statRisk) statRisk.innerText = atRiskList.length;
+
+      const banner = document.getElementById('appsRiskBanner');
+      if (banner) {
+        if (atRiskList.length > 0) {
+          banner.classList.remove('hidden');
+          banner.innerHTML = `<div class="font-extrabold text-red-300 flex items-center gap-1.5"><i class="fa-solid fa-triangle-exclamation"></i> ⚠️ ${atRiskList.length} Application(s) At Risk (&le;10 days remaining)</div>` +
+            atRiskList.map(x => `<div class="text-[10px] text-red-200 flex items-center justify-between gap-2 bg-red-950/60 px-2 py-1 rounded-lg border border-red-800/40"><span class="font-bold truncate">${esc(x.app.university)} (${esc(x.risk.info.countdownLabel)})</span><span class="mono shrink-0">${x.risk.missingDocs} missing docs, ${x.risk.submittedReferees}/3 refs</span></div>`).join('');
+        } else {
+          banner.classList.add('hidden');
+          banner.innerHTML = '';
+        }
+      }
+
+      if (currentAppsSubtab === 'programs') {
+        const listEl = document.getElementById('appsProgramsList');
+        if (!listEl) return;
+        const stageFilter = document.getElementById('appsStageFilter')?.value || 'ALL';
+        const filtered = apps.filter(a => stageFilter === 'ALL' || (a.stage || 'Preparing') === stageFilter);
+        filtered.sort((a, b) => {
+          const da = parseDeadlineInstant(a.deadline_iso, a.iana_timezone);
+          const db = parseDeadlineInstant(b.deadline_iso, b.iana_timezone);
+          if (da && db) return da.getTime() - db.getTime();
+          if (da) return -1;
+          if (db) return 1;
+          return (a.university || '').localeCompare(b.university || '');
+        });
+
+        if (filtered.length === 0) {
+          listEl.innerHTML = '<div class="text-center py-8 text-xs text-gray-500">No applications tracked yet. Promote a CRM card or tap + New Application.</div>';
+          return;
+        }
+
+        listEl.innerHTML = filtered.map(app => {
+          const { info, submittedReferees, atRisk } = computeAppRisk(app);
+          const chk = app.checklist && typeof app.checklist === 'object' ? app.checklist : {};
+          const stage = app.stage || 'Preparing';
+          const stageCls = stage === 'Submitted' || stage === 'Offer'
+            ? 'bg-emerald-950/80 text-emerald-300 border-emerald-700/50'
+            : (stage === 'Rejected' || stage === 'Withdrawn' ? 'bg-zinc-800 text-zinc-400 border-zinc-700' : 'bg-indigo-950/80 text-indigo-300 border-indigo-700/50');
+          const countCls = info.isOverdue || atRisk ? 'bg-red-600 text-white' : (info.daysRemaining !== null && info.daysRemaining <= 21 ? 'bg-amber-600 text-white' : 'bg-surface text-cyan-300 border border-border');
+          const refPct = Math.round((Math.min(submittedReferees, 3) / 3) * 100);
+
+          const docPills = DOC_KEYS.map(d => {
+            const done = Boolean(chk[d.key]);
+            return `<button type="button" onclick="toggleAppChecklistDoc('${esc(app.app_id)}', '${d.key}')"
+                            class="px-2 py-1 rounded-lg text-[10px] font-bold border transition active:scale-95 ${done ? 'bg-emerald-950/70 text-emerald-300 border-emerald-500/50' : 'bg-surface text-gray-400 border-border hover:text-white'}">
+                      ${done ? '✅' : '⬜'} ${d.label}
+                    </button>`;
+          }).join('');
+
+          return `
+            <div class="p-3.5 rounded-xl bg-surface/70 border ${atRisk ? 'border-red-500/60' : 'border-border/80'} space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <h4 class="text-xs font-extrabold text-white">${esc(app.university || 'Unnamed University')}</h4>
+                    <span class="px-1.5 py-0.5 rounded text-[9px] font-bold border ${stageCls}">${esc(stage)}</span>
+                    ${app.country ? `<span class="text-[9px] px-1.5 py-0.5 rounded bg-card border border-border text-gray-300">${getCountryFlag(app.country)} ${esc(app.country)}</span>` : ''}
+                  </div>
+                  <div class="text-[10px] text-gray-400 mt-0.5">${esc(app.department || 'Department')} ${app.pi_name ? '&bull; PI: <span class="text-gray-200 font-semibold">' + esc(app.pi_name) + '</span>' : ''}</div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="px-2 py-0.5 rounded-lg text-[10px] font-black mono ${countCls}">${esc(info.countdownLabel)}</span>
+                  <button type="button" onclick="openApplicationModalById('${esc(app.app_id)}')" class="px-2 py-1 rounded-lg bg-card hover:bg-border border border-border text-gray-200 text-[10px] font-bold transition">✏️ Edit</button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 bg-card/80 p-2 rounded-lg border border-border/50 text-[10px]">
+                <div><span class="text-gray-500">Local (${esc(app.iana_timezone || 'UTC')}):</span> <span class="text-gray-200 font-semibold mono">${esc(info.localStr)}</span></div>
+                <div><span class="text-indigo-400 font-bold">Dhaka:</span> <span class="text-indigo-200 font-bold mono">${esc(info.dhakaStr)}</span></div>
+              </div>
+
+              <div class="flex items-center gap-1.5 flex-wrap text-[9px]">
+                ${app.fee_waiver ? `<span class="px-2 py-0.5 rounded bg-emerald-950/40 text-emerald-300 border border-emerald-700/40 font-semibold">💳 ${esc(app.fee_waiver)}</span>` : ''}
+                ${app.english_gre ? `<span class="px-2 py-0.5 rounded bg-sky-950/40 text-sky-300 border border-sky-700/40 font-semibold">📝 ${esc(app.english_gre)}</span>` : ''}
+                ${app.scholarship ? `<span class="px-2 py-0.5 rounded bg-amber-950/40 text-amber-300 border border-amber-700/40 font-semibold">🏆 ${esc(app.scholarship)}</span>` : ''}
+                ${app.portal_url ? `<a href="${esc(safeUrl(app.portal_url))}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 rounded bg-purple-600/30 hover:bg-purple-600/50 text-purple-200 border border-purple-500/40 font-bold inline-flex items-center gap-1">🔗 Portal ↗</a>` : ''}
+              </div>
+
+              <div class="flex items-center gap-1.5 flex-wrap">${docPills}</div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-[10px]">
+                  <span class="text-gray-400 font-semibold">Referees: <span class="mono font-bold ${submittedReferees >= 3 ? 'text-emerald-400' : 'text-amber-300'}">${submittedReferees}/3 submitted</span></span>
+                </div>
+                <div class="w-full h-1.5 bg-card rounded-full overflow-hidden border border-border/40">
+                  <div class="h-full ${submittedReferees >= 3 ? 'bg-emerald-500' : 'bg-indigo-500'} transition-all" style="width:${refPct}%"></div>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } else {
+        const refEl = document.getElementById('appsRefereesList');
+        if (!refEl) return;
+        const groupsMap = new Map();
+        activeApps.forEach(app => {
+          (app.referees || []).forEach((ref, refIdx) => {
+            const name = String(ref && ref.name || '').trim();
+            const email = String(ref && ref.email || '').trim();
+            if (!name && !email) return;
+            const key = (email || name).toLowerCase();
+            if (!groupsMap.has(key)) groupsMap.set(key, { name, email, entries: [] });
+            groupsMap.get(key).entries.push({ app, ref, refIdx });
+          });
+        });
+
+        const groups = Array.from(groupsMap.values());
+        groups.forEach(g => {
+          g.entries.sort((a, b) => {
+            const da = parseDeadlineInstant(a.app.deadline_iso, a.app.iana_timezone);
+            const db = parseDeadlineInstant(b.app.deadline_iso, b.app.iana_timezone);
+            if (da && db) return da.getTime() - db.getTime();
+            if (da) return -1;
+            if (db) return 1;
+            return (a.app.university || '').localeCompare(b.app.university || '');
+          });
+        });
+        window.__lastRefereeGroups = groups;
+
+        if (groups.length === 0) {
+          refEl.innerHTML = '<div class="text-center py-8 text-xs text-gray-500">No active referees found. Add referees inside any non-submitted application.</div>';
+          return;
+        }
+
+        refEl.innerHTML = groups.map((g, gIdx) => {
+          const pendingCount = g.entries.filter(e => (e.ref.status || 'Not Asked') !== 'Submitted').length;
+          const rowsHtml = g.entries.map(e => {
+            const st = e.ref.status || 'Not Asked';
+            const dl = formatDeadlineDisplay(e.app.deadline_iso, e.app.iana_timezone);
+            const pillCls = st === 'Submitted'
+              ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/50'
+              : (st === 'Portal Sent' ? 'bg-indigo-950/80 text-indigo-300 border-indigo-500/50' : (st === 'Asked' ? 'bg-amber-950/80 text-amber-300 border-amber-500/50' : 'bg-card text-gray-300 border-border'));
+            return `
+              <div class="flex items-center justify-between gap-2 bg-card/80 px-2.5 py-2 rounded-lg border border-border/50 text-[10px]">
+                <div class="min-w-0">
+                  <div class="font-bold text-gray-100 truncate">${esc(e.app.university)} <span class="text-gray-400 font-normal">(${esc(e.app.pi_name || 'Program')})</span></div>
+                  <div class="text-[9px] text-gray-400 mono">Dhaka: ${esc(dl.dhakaStr)} &bull; ${esc(dl.countdownLabel)}</div>
+                </div>
+                <button type="button" onclick="cycleRefereeStatus('${esc(e.app.app_id)}', ${e.refIdx})"
+                        class="px-2 py-1 rounded-lg border text-[10px] font-bold shrink-0 transition active:scale-95 ${pillCls}">
+                  ${esc(st)}${st === 'Submitted' ? ' ✅' : ''}
+                </button>
+              </div>
+            `;
+          }).join('');
+
+          return `
+            <div class="p-3.5 rounded-xl bg-surface/70 border border-border/80 space-y-2.5">
+              <div class="flex items-start justify-between gap-2 flex-wrap">
+                <div>
+                  <div class="text-xs font-extrabold text-white">${esc(g.name || 'Unnamed Referee')}</div>
+                  <div class="text-[10px] text-indigo-300 mono">${esc(g.email || 'No email')} &bull; ${pendingCount} pending / ${g.entries.length} total</div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" onclick="copyRefereeReminder(${gIdx})" class="px-2.5 py-1 rounded-lg bg-card hover:bg-border border border-border text-gray-200 text-[10px] font-bold transition active:scale-95">📋 Copy Consolidated Reminder</button>
+                  <button type="button" onclick="emailRefereeReminder(${gIdx})" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold transition active:scale-95">📧 Email Reminder</button>
+                </div>
+              </div>
+              <div class="space-y-1.5">${rowsHtml}</div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function openApplicationModalById(appId) {
+      const app = (globalApplications || []).find(a => a.app_id === appId);
+      if (app) openApplicationModal(app);
     }
 
     function updateUndoUI() {
@@ -3701,6 +4675,120 @@ ${esc(body || '(No email body content)')}
           if (badgePrev) badgePrev.style.opacity = 0;
         }
       });
+    }
+
+    // Live Automation Telemetry Strip Renderer (Tab 7: Runs_Ledger)
+    let globalDaemonHealth = {};
+    let activeDaemonDetail = null;
+    const DAEMON_META = {
+      scout:   { label: '⚡ Scout',   schedule: 'Fri 06:00 Dhaka',   desc: 'Discovers candidate PIs & funded portals into Scraped_Leads (Tab 1).' },
+      drafter: { label: '✍️ Drafter', schedule: 'Daily 08:00 Dhaka', desc: 'Synthesizes PI papers & CV ground truth into Email_Drafts (Tab 2).' },
+      nagger:  { label: '🔔 Nagger',  schedule: 'Daily 09:00 Dhaka', desc: 'Tracks F1/F2 cadences, classifies replies & safely archives Tab 2.' },
+      radar:   { label: '📡 Radar',   schedule: 'Sun 07:00 Dhaka',   desc: 'Scans OpenAlex & arXiv papers and populates Literature_Radar (Tab 3).' }
+    };
+
+    function formatShortRunDate(isoStr) {
+      if (!isoStr) return '';
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return String(isoStr).slice(0, 10);
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'Asia/Dhaka' });
+    }
+
+    function renderDaemonStrip(health) {
+      globalDaemonHealth = health || {};
+      ['scout', 'drafter', 'nagger', 'radar'].forEach(key => {
+        const info = globalDaemonHealth[key] || {};
+        const dotEl = document.getElementById('dot-' + key);
+        const metricEl = document.getElementById('metric-' + key);
+        const chipEl = document.getElementById('chip-' + key);
+        const st = String(info.status || '').toUpperCase();
+        const hasRun = Boolean(info.lastRun);
+
+        if (dotEl) {
+          dotEl.innerText = !hasRun ? '⚪' : (st === 'FAILED' ? '🔴' : '🟢');
+        }
+        if (metricEl) {
+          if (!hasRun) {
+            metricEl.innerText = '--';
+            metricEl.className = 'mono text-[9px] text-gray-500';
+          } else if (st === 'FAILED') {
+            metricEl.innerText = 'Err';
+            metricEl.className = 'mono text-[9px] text-red-400 font-bold';
+          } else {
+            metricEl.innerText = '+' + (Number(info.deposited) || 0);
+            metricEl.className = 'mono text-[9px] text-emerald-400 font-bold';
+          }
+        }
+        if (chipEl) {
+          const isSelected = activeDaemonDetail === key;
+          const borderCls = isSelected
+            ? 'border-indigo-400 bg-indigo-950/30'
+            : (st === 'FAILED' ? 'border-red-500/60 bg-red-950/20' : 'border-border/70 bg-surface/80');
+          chipEl.className = `flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-surface border ${borderCls} text-[10px] font-bold text-gray-200 transition active:scale-95`;
+        }
+      });
+
+      const subEl = document.getElementById('lastScoutSubtext');
+      if (subEl) {
+        const sc = globalDaemonHealth.scout || {};
+        if (sc.lastRun) {
+          const shortDate = formatShortRunDate(sc.lastRun);
+          subEl.innerText = `Last Scout: ${shortDate} (+${Number(sc.deposited) || 0})`;
+        } else {
+          subEl.innerText = '';
+        }
+      }
+
+      if (activeDaemonDetail) {
+        renderDaemonDetailPanel(activeDaemonDetail);
+      }
+    }
+
+    function renderDaemonDetailPanel(key) {
+      const panel = document.getElementById('daemonDetailPanel');
+      if (!panel) return;
+      const meta = DAEMON_META[key] || { label: key, schedule: '--', desc: '' };
+      const info = globalDaemonHealth[key] || {};
+      const st = String(info.status || '').toUpperCase();
+      const hasRun = Boolean(info.lastRun);
+      const badge = !hasRun
+        ? '<span class="px-1.5 py-0.5 rounded bg-gray-800 text-gray-400 font-bold">NOT RUN</span>'
+        : (st === 'FAILED'
+            ? '<span class="px-1.5 py-0.5 rounded bg-red-950/80 text-red-300 border border-red-700/50 font-bold">FAILED</span>'
+            : '<span class="px-1.5 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-700/50 font-bold">SUCCESS</span>');
+      const errHtml = info.lastError
+        ? `<div class="text-red-300 bg-red-950/30 border border-red-800/40 rounded-lg px-2 py-1 break-words"><span class="font-bold">Last Error:</span> ${esc(info.lastError)}</div>`
+        : `<div class="text-gray-400"><span class="font-semibold text-gray-300">Last Error:</span> None</div>`;
+
+      panel.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <div class="font-bold text-white flex items-center gap-1.5">${esc(meta.label)} <span class="text-[9px] text-indigo-300 font-normal">(${esc(meta.schedule)})</span></div>
+          ${badge}
+        </div>
+        <div class="text-gray-400 leading-snug">${esc(meta.desc)}</div>
+        <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[9px] text-gray-300 pt-1 border-t border-border/50">
+          <div><span class="text-gray-500">Last Run:</span> <span class="mono">${esc(info.lastRun || 'Never')}</span></div>
+          <div><span class="text-gray-500">Trigger:</span> <span class="mono">${esc(info.trigger || '--')}</span></div>
+          <div><span class="text-gray-500">Scanned / Deposited:</span> <span class="mono">${Number(info.scanned) || 0} / ${Number(info.deposited) || 0}</span></div>
+          <div><span class="text-gray-500">Duration:</span> <span class="mono">${info.duration ? Number(info.duration).toFixed(2) + 's' : '--'}</span></div>
+          <div class="col-span-2"><span class="text-gray-500">Gemini Model:</span> <span class="mono text-indigo-300">${esc(info.model || 'none')}</span></div>
+        </div>
+        ${errHtml}
+      `;
+      panel.classList.remove('hidden');
+    }
+
+    function toggleDaemonDetails(key) {
+      const panel = document.getElementById('daemonDetailPanel');
+      if (!panel) return;
+      if (activeDaemonDetail === key && !panel.classList.contains('hidden')) {
+        activeDaemonDetail = null;
+        panel.classList.add('hidden');
+        renderDaemonStrip(globalDaemonHealth);
+        return;
+      }
+      activeDaemonDetail = key;
+      renderDaemonStrip(globalDaemonHealth);
     }
 
     // Backend-Relayed Daemon Triggers (Zero-Secret, No GITHUB_PAT on frontend)
@@ -4343,6 +5431,507 @@ Dhaka, Bangladesh`;
         showToast(`✅ Logged ${category}`);
         document.getElementById('quickReplyNotes').value = '';
       } catch (e) { showToast(`❌ Failed: ${e.message}`); }
+    }
+
+    // =========================================================================
+    // P1-3: 3-QUEUE FOLLOW-UP MANAGER (A/B/C), ACTION PRIORITY & QUOTE VERIFIER
+    // =========================================================================
+    let currentFollowUpQueue = 'B';
+    let followUpQueueUserChosen = false;
+    let currentFollowUpSort = 'action_priority';
+    let currentFollowUpPriorityFilter = 'ALL';
+    let currentFollowUpsRenderedList = [];
+    const analyzedRepliesCache = {};
+
+    function getFollowUpQueue(p) {
+      if (!p || typeof p !== 'object') return '';
+      if (p.followup_queue === 'A' || p.followup_queue === 'B' || p.followup_queue === 'C') {
+        return p.followup_queue;
+      }
+      const dStat = String(p.dispatch || p.dispatch_status || 'SENT').trim().toUpperCase();
+      if (dStat !== 'SENT') return '';
+      const rs = String(p.status || p.reply_status || '').trim().toLowerCase();
+      if (/declin|reject|bounc|undeliver|user unknown|failed/.test(rs)) return '';
+      if (!rs || rs === 'no reply' || rs === 'pending' || rs === 'n/a') return 'A';
+      const myResp = String(p.my_response_status || '').trim().toLowerCase();
+      return myResp === 'replied' ? 'C' : 'B';
+    }
+
+    function isoDaysBetween(targetIso, baseIso) {
+      if (!targetIso || !baseIso || !/^\d{4}-\d{2}-\d{2}/.test(targetIso) || !/^\d{4}-\d{2}-\d{2}/.test(baseIso)) return null;
+      const tMs = new Date(targetIso.slice(0, 10) + 'T00:00:00Z').getTime();
+      const bMs = new Date(baseIso.slice(0, 10) + 'T00:00:00Z').getTime();
+      if (isNaN(tMs) || isNaN(bMs)) return null;
+      return Math.round((tMs - bMs) / 86400000);
+    }
+
+    function getDaysSinceContact(p) {
+      const today = getDhakaDate();
+      const lastC = String((p && (p.last_contact || p.last_contact_date || p.date || p.date_drafted)) || '').trim();
+      const diff = isoDaysBetween(today, lastC);
+      return (diff !== null && diff >= 0) ? diff : 0;
+    }
+
+    function computeActionPriorityClient(p) {
+      const today = getDhakaDate();
+      const queue = getFollowUpQueue(p);
+      const replyStatus = String((p && (p.status || p.reply_status)) || '').trim();
+      const rawNotes = String((p && (p.raw_notes || p.notes)) || '').trim();
+      const f1 = String((p && (p.f1 || p.f1_due)) || '').trim();
+      const f2 = String((p && (p.f2 || p.f2_due)) || '').trim();
+      const deadline = String((p && (p.deadline || p.app_deadline)) || '').trim();
+      const snoozeUntil = String((p && p.snooze_until) || '').trim();
+      const followupsSent = Number((p && p.followups_sent) || 0) || 0;
+
+      const isDeclinedOrBounced = /declin|reject|bounc|undeliver|user unknown|failed/i.test(replyStatus);
+      const isPosOrCall = /pos|accept|interview|call|apply/i.test(replyStatus);
+      const isNeutOrRedir = /neut|redir/i.test(replyStatus);
+      const isSnoozed = Boolean(snoozeUntil && /^\d{4}-\d{2}-\d{2}/.test(snoozeUntil) && today < snoozeUntil.slice(0, 10));
+
+      let dlIso = '';
+      const dlMatch = deadline.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+      if (dlMatch) dlIso = dlMatch[1];
+      const dlDays = isoDaysBetween(dlIso, today);
+      const f1Days = isoDaysBetween(f1, today);
+      const f2Days = isoDaysBetween(f2, today);
+
+      const manualMatch = rawNotes.match(/\[Priority:\s*(P[1-4])\]/i);
+      if (manualMatch) {
+        const mReasons = ['Manual override'];
+        if (dlDays !== null && dlDays >= 0 && dlDays <= 14 && !isDeclinedOrBounced) mReasons.push(`Deadline in ${dlDays}d`);
+        if (isSnoozed) mReasons.push(`Snoozed until ${snoozeUntil.slice(0, 10)}`);
+        return { priority: manualMatch[1].toUpperCase(), reasons: mReasons };
+      }
+      if (isDeclinedOrBounced) {
+        return { priority: 'P4', reasons: [/bounc/i.test(replyStatus) ? 'Email bounced' : 'PI declined'] };
+      }
+      const p1Reasons = [];
+      if (queue === 'B' && isPosOrCall) p1Reasons.push('Queue B — Positive/call reply awaits response');
+      if (dlDays !== null && dlDays >= 0 && dlDays <= 14) p1Reasons.push(dlDays === 0 ? 'Deadline is today' : `Deadline in ${dlDays}d`);
+      if (p1Reasons.length > 0) return { priority: 'P1', reasons: p1Reasons };
+
+      const f2Expired = f2Days !== null && f2Days < -3;
+      if (queue === 'A' && !isSnoozed && (followupsSent >= 2 || f2Expired)) {
+        return { priority: 'P4', reasons: [followupsSent >= 2 ? 'Completed F2 cycle with no reply' : 'F2 grace window expired with no reply'] };
+      }
+      const p2Reasons = [];
+      if (queue === 'A' && !isSnoozed) {
+        if (f1Days !== null && f1Days <= 3 && followupsSent < 1) {
+          p2Reasons.push(f1Days < 0 ? `F1 overdue (${Math.abs(f1Days)}d)` : (f1Days === 0 ? 'F1 due today' : `F1 due in ${f1Days}d`));
+        } else if (f2Days !== null && f2Days <= 3 && followupsSent < 2) {
+          p2Reasons.push(f2Days < 0 ? `F2 overdue (${Math.abs(f2Days)}d)` : (f2Days === 0 ? 'F2 due today' : `F2 due in ${f2Days}d`));
+        }
+      }
+      if (queue === 'B') {
+        p2Reasons.push(isNeutOrRedir ? `Queue B — ${replyStatus} reply awaits your response` : 'Queue B — PI reply awaits your response');
+      }
+      if (p2Reasons.length > 0) return { priority: 'P2', reasons: p2Reasons };
+
+      if (queue === 'C') return { priority: 'P3', reasons: ['Queue C — Waiting on PI after your reply'] };
+      if (isSnoozed) return { priority: 'P3', reasons: [`Snoozed until ${snoozeUntil.slice(0, 10)}`] };
+      if (queue === 'A') return { priority: 'P3', reasons: [f1Days !== null && f1Days > 3 ? `F1 scheduled in ${f1Days}d` : 'Queue A — Nurture window'] };
+      return { priority: 'P4', reasons: ['Low priority / archive'] };
+    }
+
+    function getActionPriorityInfo(p) {
+      if (p && p.action_priority && Array.isArray(p.action_priority_reasons)) {
+        return { priority: p.action_priority, reasons: p.action_priority_reasons };
+      }
+      return computeActionPriorityClient(p);
+    }
+
+    function refreshLeadClassification(p) {
+      if (!p || typeof p !== 'object') return;
+      delete p.followup_queue;
+      const q = getFollowUpQueue(p);
+      p.followup_queue = q;
+      const info = computeActionPriorityClient(p);
+      p.action_priority = info.priority;
+      p.action_priority_reasons = info.reasons;
+    }
+
+    function renderActionPriorityBadge(prio, reasons) {
+      let badgeHtml = `<span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-sky-500/20 text-sky-300 border border-sky-500/40 shrink-0">🌱 P3 Nurture</span>`;
+      if (prio === 'P1') {
+        badgeHtml = `<span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-rose-500/25 text-rose-300 border border-rose-500/50 shadow-sm shrink-0">🔥 P1 Respond Now</span>`;
+      } else if (prio === 'P2') {
+        badgeHtml = `<span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">⚡ P2 High-Value</span>`;
+      } else if (prio === 'P4') {
+        badgeHtml = `<span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-zinc-800 text-zinc-400 border border-zinc-700 shrink-0">❄️ P4 Archive</span>`;
+      }
+      const chipsHtml = (Array.isArray(reasons) && reasons.length > 0)
+        ? reasons.map(r => `<span class="px-1.5 py-0.5 rounded bg-surface/90 border border-border/70 text-[9px] text-gray-300">${esc(r)}</span>`).join('')
+        : '';
+      return chipsHtml ? `<div class="inline-flex items-center gap-1 flex-wrap">${badgeHtml}${chipsHtml}</div>` : badgeHtml;
+    }
+
+    function verifyReplyAnalysisClient(replyText, parsed) {
+      const normReply = String(replyText || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const obj = (parsed && typeof parsed === 'object') ? parsed : {};
+      const allowed = { positive: 'Positive', neutral: 'Neutral', redirect: 'Redirect', declined: 'Declined' };
+      const stance = allowed[String(obj.stance || obj.classification || 'Neutral').trim().toLowerCase()] || 'Neutral';
+      const verifiedSignals = [];
+      for (const sig of (Array.isArray(obj.signals) ? obj.signals : [])) {
+        if (!sig || typeof sig !== 'object') continue;
+        const rawQuote = String(sig.exact_quote || '').trim();
+        const normQuote = rawQuote.replace(/\s+/g, ' ').trim().toLowerCase();
+        if (!normQuote || !normReply || normReply.indexOf(normQuote) === -1) continue;
+        verifiedSignals.push({
+          type: String(sig.type || 'SIGNAL').trim(),
+          label: String(sig.label || sig.type || 'Verified Signal').trim(),
+          exact_quote: rawQuote
+        });
+      }
+      return {
+        stance,
+        why_it_matters: String(obj.why_it_matters || '').trim(),
+        signals: verifiedSignals,
+        next_action: String(obj.next_action || '').trim(),
+        next_action_date: String(obj.next_action_date || '').trim(),
+        risk_note: String(obj.risk_note || '').trim(),
+        auto_verified: true
+      };
+    }
+
+    function updateFollowUpsQueueBadges() {
+      const list = globalSentProfs || [];
+      let b = 0, a = 0, c = 0;
+      for (const p of list) {
+        const q = getFollowUpQueue(p);
+        if (q === 'B') b++;
+        else if (q === 'A') a++;
+        else if (q === 'C') c++;
+      }
+      const navBadge = document.getElementById('followUpsQueueBBadge');
+      if (navBadge) {
+        navBadge.textContent = String(b);
+        if (b > 0) navBadge.classList.remove('hidden');
+        else navBadge.classList.add('hidden');
+      }
+      const mapIds = { pillCountB: b, pillCountA: a, pillCountC: c, fuCountB: b, fuCountA: a, fuCountC: c };
+      for (const id in mapIds) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = String(mapIds[id]);
+      }
+      if (!followUpQueueUserChosen) {
+        currentFollowUpQueue = b >= 1 ? 'B' : 'A';
+      }
+    }
+
+    function openFollowUpsQueue(q) {
+      setFollowUpQueue(q || 'B', true);
+      switchView('followUps');
+    }
+
+    function setFollowUpQueue(q, userClicked) {
+      currentFollowUpQueue = (q === 'A' || q === 'B' || q === 'C') ? q : 'B';
+      if (userClicked) followUpQueueUserChosen = true;
+      renderFollowUpsView();
+    }
+
+    function setFollowUpSort(val) {
+      currentFollowUpSort = val || 'action_priority';
+      renderFollowUpsView();
+    }
+
+    function setFollowUpPriorityFilter(val) {
+      currentFollowUpPriorityFilter = val || 'ALL';
+      renderFollowUpsView();
+    }
+
+    function getFollowUpSortRank(prio) {
+      return { P1: 1, P2: 2, P3: 3, P4: 4 }[prio] || 5;
+    }
+
+    async function setMyResponseStatus(cardKey, profName, row, tabName, newStatus) {
+      showToast(`⏳ Updating response state for ${profName}...`);
+      try {
+        const res = await postGAS({
+          action: 'set_my_response_status',
+          tab: tabName || 'Email_Drafts',
+          row: Number(row),
+          expect_prof: profName,
+          my_response_status: newStatus
+        });
+        const target = resolveProfRecord(cardKey, profName, row);
+        if (target) {
+          target.my_response_status = res.my_response_status || newStatus;
+          if (res.last_contact) {
+            target.last_contact = res.last_contact;
+            target.last_contact_date = res.last_contact;
+          }
+          refreshLeadClassification(target);
+        }
+        updateFollowUpsQueueBadges();
+        showToast(newStatus === 'Replied' ? `✅ ${profName} moved to Queue C (Waiting on PI)` : `↩️ ${profName} moved back to Queue B`);
+        renderFollowUpsView();
+        const modal = document.getElementById('listModal');
+        if (modal && !modal.classList.contains('hidden')) renderModalView();
+      } catch (e) {
+        showToast(`❌ Status update failed: ${e.message}`);
+      }
+    }
+
+    async function analyzeFollowUpReply(cardKey, profName, row, tabName) {
+      const p = resolveProfRecord(cardKey, profName, row);
+      if (!p) {
+        showToast('❌ Could not locate lead record.');
+        return;
+      }
+      const replyText = String(p.raw_notes || p.notes || '').trim();
+      if (!replyText) {
+        showToast('⚠️ No PI reply notes available to analyze.');
+        return;
+      }
+      const cacheKey = `${p.tab || tabName || 'Email_Drafts'}:${p.row || profName}`;
+      showToast(`✨ Analyzing ${profName}'s reply with quote verification...`);
+      try {
+        const res = await postGAS({
+          action: 'analyze_reply',
+          pi_name: profName,
+          reply_text: replyText
+        });
+        analyzedRepliesCache[cacheKey] = verifyReplyAnalysisClient(replyText, res.analysis || {});
+        showToast(`✅ Quote-verified analysis complete for ${profName}`);
+        renderFollowUpsView();
+      } catch (e) {
+        showToast(`❌ Reply analysis failed: ${e.message}`);
+      }
+    }
+
+    function renderFollowUpQueueCard(p, idx) {
+      const cardKey = `fu-${idx}`;
+      const profName = String(p.prof || p.name || 'Unknown Professor');
+      const inst = String(p.inst || p.institution || 'Academic Institution');
+      const email = String(p.email || p.recipient_email || '').trim();
+      const statusRaw = String(p.status || p.reply_status || 'No Reply').trim();
+      const rawNotes = String(p.raw_notes || p.notes || p.reply_notes || '').trim();
+      const f1 = String(p.f1 || p.f1_due || 'N/A').trim() || 'N/A';
+      const f2 = String(p.f2 || p.f2_due || 'N/A').trim() || 'N/A';
+      const lastContact = String(p.last_contact || p.last_contact_date || p.date || '').trim();
+      const deadline = String(p.deadline || p.app_deadline || 'Rolling').trim() || 'Rolling';
+      const portal = String(p.portal || p.portal_link || '').trim();
+      const today = getDhakaDate();
+
+      const queue = getFollowUpQueue(p);
+      const prioInfo = getActionPriorityInfo(p);
+      const daysWait = getDaysSinceContact(p);
+      const followupsSent = Number(p.followups_sent || 0) || 0;
+      const fuPillLabel = followupsSent === 0 ? '0 sent' : (followupsSent === 1 ? '1 (F1)' : `${followupsSent} (F2)`);
+
+      const openAlexAuthorSearch = `https://openalex.org/search?q=${encodeURIComponent(profName + ' ' + inst.split('|')[0].trim())}&type=author`;
+      let directProfileUrl = String(p.profile_url || p.profile || p.direct_profile || '').trim();
+      if (!directProfileUrl || directProfileUrl.includes('scholar.google.com') || directProfileUrl.includes('google.com/scholar') || directProfileUrl === '#') {
+        directProfileUrl = openAlexAuthorSearch;
+      }
+
+      const country = p.country || extractCountry(inst, email);
+      const cacheKey = `${p.tab || 'Email_Drafts'}:${p.row || profName}`;
+      const analysis = analyzedRepliesCache[cacheKey];
+
+      let f1f2Badge = '';
+      if (queue === 'A') {
+        const f1Diff = isoDaysBetween(f1, today);
+        const f2Diff = isoDaysBetween(f2, today);
+        if (followupsSent < 1 && f1 !== 'N/A') {
+          if (f1Diff !== null && f1Diff < 0) f1f2Badge = `<span class="text-[9px] px-1.5 py-0.5 rounded font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">F1 Overdue ${Math.abs(f1Diff)}d</span>`;
+          else if (f1Diff !== null && f1Diff <= 3) f1f2Badge = `<span class="text-[9px] px-1.5 py-0.5 rounded font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">F1 Due ${esc(f1)}</span>`;
+          else f1f2Badge = `<span class="text-[9px] px-1.5 py-0.5 rounded font-bold bg-surface text-gray-300 border border-border">F1: ${esc(f1)}</span>`;
+        } else if (f2 !== 'N/A') {
+          if (f2Diff !== null && f2Diff <= 3) f1f2Badge = `<span class="text-[9px] px-1.5 py-0.5 rounded font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">F2 Final ${esc(f2)}</span>`;
+          else f1f2Badge = `<span class="text-[9px] px-1.5 py-0.5 rounded font-bold bg-surface text-gray-300 border border-border">F2: ${esc(f2)}</span>`;
+        }
+      }
+
+      const isPos = /pos|accept|interview|call|apply/i.test(statusRaw);
+      const isSnoozedActive = p.snooze_until && today < p.snooze_until;
+
+      const queueMetricPills = queue === 'B' ? `
+        <span class="text-[9px] px-1.5 py-0.5 rounded font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">⏳ Waiting ${daysWait}d</span>
+        <span class="text-[9px] px-1.5 py-0.5 rounded font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">PI: ${esc(statusRaw)}</span>
+      ` : (queue === 'A' ? `
+        <span class="text-[9px] px-1.5 py-0.5 rounded font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">⏳ Sent ${daysWait}d ago</span>
+        <span class="text-[9px] px-1.5 py-0.5 rounded font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">Follow-ups: ${esc(fuPillLabel)}</span>
+        ${f1f2Badge}
+      ` : `
+        <span class="text-[9px] px-1.5 py-0.5 rounded font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">🕒 Replied ${daysWait}d ago</span>
+        <span class="text-[9px] px-1.5 py-0.5 rounded font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">✅ Replied</span>
+      `);
+
+      const analysisHtml = analysis ? `
+        <div class="p-2.5 bg-indigo-950/35 border border-indigo-500/40 rounded-xl space-y-2 text-[11px]">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="text-[9px] font-extrabold uppercase tracking-wider text-indigo-300">✨ Quote-Verified Reply Analysis (${esc(analysis.stance)})</span>
+            <span class="text-[9px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold">Auto-verified — edit if needed</span>
+          </div>
+          ${analysis.why_it_matters ? `<p class="text-gray-200 leading-snug"><strong class="text-indigo-300">Why it matters:</strong> ${esc(analysis.why_it_matters)}</p>` : ''}
+          ${analysis.signals && analysis.signals.length > 0 ? `
+            <div class="space-y-1.5">
+              ${analysis.signals.map(sig => `
+                <div class="p-2 bg-surface/90 border border-emerald-500/30 rounded-lg space-y-1">
+                  <span class="inline-block px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[9px] font-bold">${esc(sig.label)}</span>
+                  <div class="text-[10px] text-gray-300 italic border-l-2 border-emerald-500/50 pl-2">“${esc(sig.exact_quote)}”</div>
+                </div>
+              `).join('')}
+            </div>
+          ` : `<div class="text-[10px] text-amber-300/90">No verbatim quote-backed signals matched — review reply text manually.</div>`}
+          ${analysis.next_action ? `<p class="text-[10px] text-amber-300 font-semibold">Next Action: ${esc(analysis.next_action)}${analysis.next_action_date ? ' (' + esc(analysis.next_action_date) + ')' : ''}</p>` : ''}
+          ${analysis.risk_note ? `<p class="text-[10px] text-rose-300">Risk Note: ${esc(analysis.risk_note)}</p>` : ''}
+        </div>
+      ` : '';
+
+      const emailBadgeHtml = `<div class="font-mono text-xs text-indigo-400 cursor-pointer inline-flex items-center gap-1" onclick="event.stopPropagation(); navigator.clipboard.writeText('${esc(email)}'); showToast('📋 Email copied!');">${esc(email || 'Missing Email')} 📋</div>`;
+
+      return `
+        <div class="p-3 bg-surface border border-border rounded-xl space-y-2.5 hover:border-indigo-500/40 transition shadow-sm">
+          <div class="flex items-start justify-between gap-2 cursor-pointer" onclick="toggleProfDetail('${cardKey}')">
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <a href="${esc(safeUrl(directProfileUrl))}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"
+                   class="font-extrabold text-white text-xs hover:text-indigo-400 hover:underline">${esc(profName)}</a>
+                <i class="fa-solid fa-chevron-down text-[9px] text-gray-500 transition-transform duration-200" id="chev-${cardKey}"></i>
+                <span class="px-1.5 py-0.5 rounded bg-card border border-border text-[9px] font-bold text-gray-300">${getCountryFlag(country)} ${esc(country)}</span>
+                ${isSnoozedActive ? `<span class="text-[9px] px-1.5 py-0.5 rounded font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">💤 Snoozed: ${esc(p.snooze_until)}</span>` : ''}
+                ${queueMetricPills}
+              </div>
+              <div class="text-[10px] text-gray-400 flex items-center gap-2 flex-wrap">
+                <span class="truncate max-w-xs">${esc(inst)}</span>
+                ${emailBadgeHtml}
+              </div>
+              <div class="pt-0.5">${renderActionPriorityBadge(prioInfo.priority, prioInfo.reasons)}</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+              ${queue === 'B' ? `
+                <button onclick="event.stopPropagation(); analyzeFollowUpReply('${cardKey}', '${esc(profName)}', ${p.row || idx}, '${esc(p.tab || 'Email_Drafts')}')"
+                        class="px-2 py-1 rounded-lg bg-indigo-600/30 hover:bg-indigo-600 text-indigo-200 hover:text-white border border-indigo-500/40 text-[10px] font-bold transition active:scale-95">
+                  ✨ Analyze Reply
+                </button>
+                <button onclick="event.stopPropagation(); setMyResponseStatus('${cardKey}', '${esc(profName)}', ${p.row || idx}, '${esc(p.tab || 'Email_Drafts')}', 'Replied')"
+                        class="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold shadow transition active:scale-95">
+                  ✅ Mark Replied → Queue C
+                </button>
+              ` : (queue === 'A' ? `
+                <button onclick="event.stopPropagation(); openFollowUpComposer('${cardKey}', '${esc(profName)}', ${p.row || idx})"
+                        class="px-2 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold shadow transition active:scale-95">
+                  ✍️ Generate Follow-Up
+                </button>
+              ` : `
+                <button onclick="event.stopPropagation(); setMyResponseStatus('${cardKey}', '${esc(profName)}', ${p.row || idx}, '${esc(p.tab || 'Email_Drafts')}', 'Pending My Reply')"
+                        class="px-2 py-1 rounded-lg bg-amber-600/30 hover:bg-amber-600 text-amber-200 hover:text-white border border-amber-500/40 text-[10px] font-bold transition active:scale-95">
+                  ↩️ Move to Queue B
+                </button>
+              `)}
+            </div>
+          </div>
+
+          ${analysisHtml}
+
+          <div id="detail-${cardKey}" class="hidden pt-2 border-t border-border/60 space-y-2 text-xs">
+            <div class="p-2.5 bg-card/70 rounded-lg border border-border/60 text-[11px] text-gray-200 whitespace-pre-wrap">${esc(rawNotes || 'No reply notes recorded yet.')}</div>
+            <div class="flex items-center gap-1.5 flex-wrap text-[10px]">
+              ${isPos ? `<button onclick="openInterviewPrep('${cardKey}', '${esc(profName)}', ${p.row || idx})" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">🎙️ Enter Prep</button>` : ''}
+              <button onclick="toggleManualCommForm('${cardKey}')" class="px-2.5 py-1 rounded-lg bg-card hover:bg-border text-indigo-300 border border-border font-bold">➕ Log Comm</button>
+              ${email ? `<a href="mailto:${esc(email)}" class="px-2.5 py-1 rounded-lg bg-indigo-600/30 hover:bg-indigo-600 text-indigo-200 border border-indigo-500/40 font-bold">✉️ Email PI</a>` : ''}
+              <button onclick="openFollowUpComposer('${cardKey}', '${esc(profName)}', ${p.row || idx})" class="px-2.5 py-1 rounded-lg bg-surface hover:bg-border text-gray-200 border border-border font-bold">✍️ Reply / Follow-Up Draft</button>
+              <button onclick="promoteToAppFromList('${cardKey}', '${esc(profName)}', ${p.row || idx})" class="px-2.5 py-1 rounded-lg bg-purple-600/30 hover:bg-purple-600 text-purple-200 border border-purple-500/40 font-bold">🎓 Promote to App</button>
+              ${portal && portal !== '#' ? `<a href="${esc(safeUrl(portal))}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-card hover:bg-border text-purple-300 border border-border font-bold">🔗 Portal ↗</a>` : ''}
+              <span class="text-[10px] text-gray-400 font-mono ml-auto">Deadline: ${esc(deadline)}</span>
+            </div>
+
+            <!-- Inline Follow-Up Composer -->
+            <div id="composerBox-${cardKey}" class="hidden p-3 bg-card/90 border border-indigo-500/40 rounded-xl space-y-2">
+              <div class="flex items-center justify-between">
+                <span id="composerTitle-${cardKey}" class="text-[10px] uppercase font-bold text-indigo-300">Follow-Up Email Composer</span>
+                <button onclick="closeComposer('${cardKey}')" class="text-gray-400 hover:text-white text-xs"><i class="fa-solid fa-xmark"></i></button>
+              </div>
+              <input type="text" id="composerSubj-${cardKey}" class="w-full bg-surface text-gray-100 border border-border rounded-lg text-xs p-2">
+              <textarea id="composerBody-${cardKey}" rows="5" class="w-full bg-surface text-gray-100 border border-border rounded-lg text-xs p-2 leading-relaxed"></textarea>
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <button onclick="launchComposerInGmail('${cardKey}', '${esc(email)}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold">🚀 Open in Gmail</button>
+                <button onclick="markFollowUpSent('${cardKey}', '${esc(profName)}', ${p.row || idx}, '${esc(p.tab || 'Email_Drafts')}')" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold">✅ Mark Follow-Up Sent</button>
+              </div>
+            </div>
+
+            <!-- Inline Manual Comm Logger -->
+            <div id="commForm-${cardKey}" class="hidden p-3 bg-card/95 border border-indigo-500/30 rounded-xl space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] uppercase font-bold text-indigo-300">Log Communication</span>
+                <button onclick="toggleManualCommForm('${cardKey}')" class="text-gray-400 hover:text-white text-xs"><i class="fa-solid fa-xmark"></i></button>
+              </div>
+              <div class="grid grid-cols-2 gap-2 text-xs">
+                <select id="commDir-${cardKey}" class="w-full bg-surface text-gray-200 border border-border rounded-lg p-1.5 text-xs">
+                  <option value="Sent by Me (via Gmail)">📤 Sent by Me (via Gmail)</option>
+                  <option value="Reply Received from PI">📥 Reply Received from PI</option>
+                </select>
+                <input type="date" id="commDate-${cardKey}" value="${today}" class="w-full bg-surface text-gray-200 border border-border rounded-lg p-1.5 text-xs">
+              </div>
+              <select id="commStatus-${cardKey}" class="w-full bg-surface text-gray-200 border border-border rounded-lg p-1.5 text-xs">
+                <option value="No Reply">⚪ No Reply</option>
+                <option value="Positive">🟢 Positive</option>
+                <option value="Neutral">🟡 Neutral</option>
+                <option value="Redirect">🔀 Redirect</option>
+                <option value="Declined">🔴 Declined</option>
+              </select>
+              <input type="text" id="commNotes-${cardKey}" placeholder="Summary of email sent or PI reply..." class="w-full bg-surface text-gray-200 border border-border rounded-lg p-2 text-xs">
+              <div class="flex justify-end gap-2">
+                <button onclick="toggleManualCommForm('${cardKey}')" class="px-2.5 py-1 rounded-lg bg-surface text-gray-400 border border-border text-xs">Cancel</button>
+                <button onclick="submitManualComm('${cardKey}', '${esc(profName)}', ${p.row || idx}, '${esc(p.tab || 'Email_Drafts')}')" class="px-3 py-1 rounded-lg bg-indigo-600 text-white text-xs font-bold">Save</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderFollowUpsView() {
+      const container = document.getElementById('followUpsList');
+      if (!container) return;
+
+      updateFollowUpsQueueBadges();
+
+      const btnB = document.getElementById('subtabFollowUpB');
+      const btnA = document.getElementById('subtabFollowUpA');
+      const btnC = document.getElementById('subtabFollowUpC');
+      if (btnB) btnB.className = currentFollowUpQueue === 'B' ? 'py-2 px-1.5 rounded-lg bg-rose-600 text-white shadow transition text-center truncate' : 'py-2 px-1.5 rounded-lg text-gray-400 hover:text-white transition text-center truncate';
+      if (btnA) btnA.className = currentFollowUpQueue === 'A' ? 'py-2 px-1.5 rounded-lg bg-amber-600 text-white shadow transition text-center truncate' : 'py-2 px-1.5 rounded-lg text-gray-400 hover:text-white transition text-center truncate';
+      if (btnC) btnC.className = currentFollowUpQueue === 'C' ? 'py-2 px-1.5 rounded-lg bg-sky-600 text-white shadow transition text-center truncate' : 'py-2 px-1.5 rounded-lg text-gray-400 hover:text-white transition text-center truncate';
+
+      let list = (globalSentProfs || []).filter(p => getFollowUpQueue(p) === currentFollowUpQueue);
+
+      if (currentOmniQuery) {
+        list = list.filter(p => {
+          const blob = [p.prof, p.name, p.inst, p.institution, p.raw_notes, p.notes, p.status, p.deadline].join(' ').toLowerCase();
+          return blob.includes(currentOmniQuery);
+        });
+      }
+      if (currentFollowUpPriorityFilter && currentFollowUpPriorityFilter !== 'ALL') {
+        list = list.filter(p => getActionPriorityInfo(p).priority === currentFollowUpPriorityFilter);
+      }
+
+      if (currentFollowUpSort === 'action_priority') {
+        list.sort((a, b) => {
+          const ra = getFollowUpSortRank(getActionPriorityInfo(a).priority);
+          const rb = getFollowUpSortRank(getActionPriorityInfo(b).priority);
+          if (ra !== rb) return ra - rb;
+          return getDaysSinceContact(b) - getDaysSinceContact(a);
+        });
+      } else if (currentFollowUpSort === 'days_waiting') {
+        list.sort((a, b) => getDaysSinceContact(b) - getDaysSinceContact(a));
+      } else if (currentFollowUpSort === 'country') {
+        list.sort((a, b) => String(a.country || extractCountry(a.inst, a.email)).localeCompare(String(b.country || extractCountry(b.inst, b.email))));
+      } else if (currentFollowUpSort === 'institution') {
+        list.sort((a, b) => String(a.inst || a.institution || '').localeCompare(String(b.inst || b.institution || '')));
+      }
+
+      currentFollowUpsRenderedList = list;
+      const lbl = document.getElementById('followUpsShowingLabel');
+      if (lbl) lbl.textContent = `${list.length} lead(s) in Queue ${currentFollowUpQueue}`;
+
+      if (list.length === 0) {
+        container.innerHTML = `<div class="p-8 text-center text-gray-500 text-xs">No active leads in Queue ${esc(currentFollowUpQueue)}.</div>`;
+        return;
+      }
+      container.innerHTML = list.map((p, idx) => renderFollowUpQueueCard(p, idx)).join('');
     }
 
     // Toast Utility
