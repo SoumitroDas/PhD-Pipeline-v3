@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PhD Pipeline v3.8 - Offline Contract & Schema Parity Test Suite (7 Checks)
+PhD Pipeline v3.8 - Offline Contract & Schema Parity Test Suite (8 Checks)
 Runs purely offline (zero network or Google API calls required).
 """
 
@@ -380,9 +380,101 @@ def check_gmail_sync_isolation() -> Tuple[bool, str]:
     return True, f"GmailSync.gs ({node_note}) enforces web-isolation, draft-only safety, and 20/9/7-column schema parity."
 
 
+def check_proposal_bank_and_drafter() -> Tuple[bool, str]:
+    import datetime as _dt
+    from drafter_v3 import load_proposal_bank, _match_proposal_module, DrafterV3Guarded
+    from nagger_v3 import NaggerV3Guarded
+
+    bank_path = os.path.join(REPO_ROOT, "assets", "proposal_bank.json")
+    if not os.path.isfile(bank_path):
+        return False, f"Missing assets/proposal_bank.json at {bank_path}"
+
+    raw_text = open(bank_path, "r", encoding="utf-8").read()
+    if "10.1080/25765299.2026.2651569" not in raw_text:
+        return False, "assets/proposal_bank.json must anchor verified DOI 10.1080/25765299.2026.2651569"
+
+    bank = load_proposal_bank()
+    req_clusters = {"epidemiology", "parameter_estimation", "pinns", "fractional", "predator_prey"}
+    if set(bank.keys()) != req_clusters:
+        return False, f"Expected clusters {sorted(req_clusters)}, got {sorted(bank.keys())}"
+
+    for cid in req_clusters:
+        mod = bank[cid]
+        for field in ("keywords", "verified_anchor", "core_pitch", "cv_emphasis", "allowed_quotes"):
+            val = mod.get(field)
+            if not val:
+                return False, f"Cluster '{cid}' missing or empty field '{field}'"
+
+    # Keyword matching & default fallback
+    assert _match_proposal_module("Caputo derivative and Adams-Bashforth-Moulton scheme", bank)["cluster_id"] == "fractional"
+    assert _match_proposal_module("Physics-Informed Neural Networks and PyTorch", bank)["cluster_id"] == "pinns"
+    assert _match_proposal_module("Unrelated ceramics seminar topic", bank)["cluster_id"] == "epidemiology"
+
+    # Fail-closed Claims Ledger verifier
+    ep_mod = bank["epidemiology"]
+    cv_sample = "Master of Science (M.Sc.) in Applied Mathematics at University of Rajshahi."
+    abs_sample = "We analyze vector-host reproduction number thresholds with noisy surveillance incidence."
+    good_claims = [
+        {"claim": "M.Sc. in Applied Math", "source": "CANDIDATE_CV", "verbatim_quote": "Applied Mathematics at University of Rajshahi"},
+        {"claim": "PI studies reproduction thresholds", "source": "PI_ABSTRACT", "verbatim_quote": "vector-host reproduction number thresholds"},
+        {"claim": "Published in Q1 journal", "source": "PROPOSAL_BANK", "verbatim_quote": "DOI: 10.1080/25765299.2026.2651569"},
+    ]
+    ok_res = DrafterV3Guarded._verify_claims_ledger(good_claims, cv_sample, abs_sample, ep_mod)
+    assert ok_res["passed"] is True and len(ok_res["verified"]) == 3 and not ok_res["unverified"], ok_res
+
+    bad_claims = good_claims + [
+        {"claim": "Hallucinated award", "source": "CANDIDATE_CV", "verbatim_quote": "Fields Medal Winner 2025"},
+        {"claim": "Too short quote", "source": "PI_ABSTRACT", "verbatim_quote": "thresholds"},
+    ]
+    bad_res = DrafterV3Guarded._verify_claims_ledger(bad_claims, cv_sample, abs_sample, ep_mod)
+    assert bad_res["passed"] is False and len(bad_res["unverified"]) == 2, bad_res
+
+    empty_res = DrafterV3Guarded._verify_claims_ledger([], cv_sample, abs_sample, ep_mod)
+    assert empty_res["passed"] is False
+
+    # Regional classification
+    assert DrafterV3Guarded._infer_region("MIT | Mathematics", "prof@mit.edu") == "usa_canada"
+    assert DrafterV3Guarded._infer_region("University of Waterloo | Applied Math", "p@uwaterloo.ca") == "usa_canada"
+    assert DrafterV3Guarded._infer_region("University of Oxford | Maths", "pi@maths.ox.ac.uk") == "europe_uk"
+    assert DrafterV3Guarded._infer_region("Heidelberg University | Biomathematics", "pi@uni-heidelberg.de") == "europe_uk"
+    assert DrafterV3Guarded._infer_region("Sorbonne University", "pi@sorbonne-universite.fr") == "europe_uk"
+    assert DrafterV3Guarded._infer_region("University of Sydney | Math", "pi@sydney.edu.au") == "other"
+
+    # Partially-pooled hierarchical bandit calculation
+    hdr = HeaderMap("Email_Drafts").headers()
+    mock_rows = {
+        "Email_Drafts": [
+            hdr,
+            ["2026-12-01", "Prof EU", "a@ox.ac.uk", "S", "B", "Oxford | Math", "SENT", "Positive", "[Structure: S4]", "", "2026-12-10"],
+            ["2026-12-01", "Prof US", "b@mit.edu", "S", "B", "MIT | Math", "SENT", "Declined", "[Structure: S1]", "", "2026-12-10"],
+        ]
+    }
+    eu_params = DrafterV3Guarded._compute_pooled_bandit_params(mock_rows, target_region="europe_uk", today=_dt.date(2026, 12, 18))
+    us_params = DrafterV3Guarded._compute_pooled_bandit_params(mock_rows, target_region="usa_canada", today=_dt.date(2026, 12, 18))
+    # Europe_UK S4: 1.0 (base) + 1.0 (prior) + 1 (k_global) + 0.5*1 (k_reg) = 3.5; beta = 1.0 + 0 + 0 = 1.0
+    assert eu_params["S4"]["alpha"] == 3.5 and eu_params["S4"]["beta"] == 1.0, eu_params["S4"]
+    # USA_Canada S2: 1.0 + 0.5 (prior) = 1.5; S1 beta: 1.0 + 1 (global loss) + 0.5*1 (reg loss) = 2.5
+    assert us_params["S2"]["alpha"] == 1.5 and us_params["S1"]["beta"] == 2.5, us_params
+
+    # Coupling check with NaggerV3Guarded._extract_inbound_reply_text
+    sample_checklist = (
+        "[Structure: S2] [Cluster: epidemiology] [Region: usa_canada]\n"
+        "⚠ UNVERIFIED CLAIM(S): Sample warning\n"
+        "PRE-SEND CHECKLIST:\n"
+        "• Verify DOI citation\n"
+        "CLAIMS LEDGER:\n"
+        "• [VERIFIED:PROPOSAL_BANK] DOI: 10.1080/25765299.2026.2651569\n"
+        "CV EMPHASIS:\n"
+        "Emphasize Q1 Dengue carrying-capacity ODE paper and bifurcation analysis."
+    )
+    assert NaggerV3Guarded._extract_inbound_reply_text(sample_checklist) == ""
+
+    return True, "proposal_bank.json (5 clusters), Claims Ledger fail-closed verifier, hierarchical bandit, and Nagger coupling passed."
+
+
 def run_all_contracts() -> bool:
     print("=" * 68)
-    print("  PhD Pipeline v3.8 - Offline Contract & Schema Parity Suite (7 Checks)")
+    print("  PhD Pipeline v3.8 - Offline Contract & Schema Parity Suite (8 Checks)")
     print("=" * 68)
 
     checks = [
@@ -393,6 +485,7 @@ def run_all_contracts() -> bool:
         ("5. Frontend/Python -> Code.gs Action Contract", check_action_contracts),
         ("6. Runs_Ledger Telemetry Width & Failure Alert", check_runs_ledger_telemetry),
         ("7. GmailSync.gs Isolation & Schema Parity", check_gmail_sync_isolation),
+        ("8. Proposal Bank, Claims Ledger & Pooled Bandit", check_proposal_bank_and_drafter),
     ]
 
     all_ok = True
@@ -408,7 +501,7 @@ def run_all_contracts() -> bool:
             all_ok = False
 
     print("\n" + "=" * 68)
-    print("  CONTRACT SUITE SUMMARY: " + ("7/7 PASSED" if all_ok else "FAILED"))
+    print("  CONTRACT SUITE SUMMARY: " + ("8/8 PASSED" if all_ok else "FAILED"))
     print("=" * 68)
     return all_ok
 

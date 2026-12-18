@@ -1,0 +1,94 @@
+{
+  "epidemiology": {
+    "cluster_id": "epidemiology",
+    "label": "Compartmental Vector-Borne & Infectious Disease Modeling",
+    "keywords": [
+      "epidemiology", "epidemic", "seir", "sir", "dengue", "chikungunya",
+      "vector-borne", "reproduction number", "r0", "carrying capacity",
+      "compartmental", "transmission", "bifurcation", "stability", "lyapunov",
+      "optimal control", "infectious disease", "public health"
+    ],
+    "verified_anchor": "M.Sc. in Applied Mathematics (University of Rajshahi, 2024-2025) and primary author of 'Role of Carrying Capacity in Dengue Control: A Mathematical Model on Waste Management and Public Awareness' (Arab Journal of Basic and Applied Sciences, 2026, DOI: 10.1080/25765299.2026.2651569, OpenAlex: W4418659114).",
+    "core_pitch": "My published research formulates a non-linear vector-host compartmental ODE system integrating dynamic environmental carrying capacity, waste management, and public awareness interventions to quantify basic reproduction number thresholds and equilibrium stability. I would be excited to apply this rigorous dynamical-systems and optimal-control toolkit to study multi-strain transmission, seasonal forcing, and intervention design in your group.",
+    "cv_emphasis": "Highlight Q1 Dengue paper (DOI: 10.1080/25765299.2026.2651569), Chikungunya conference model, basic reproduction number sensitivity, and Lyapunov/bifurcation analysis.",
+    "allowed_quotes": [
+      "non-linear vector-host compartmental ODE system integrating dynamic environmental carrying capacity and human awareness interventions",
+      "Arab Journal of Basic and Applied Sciences (Taylor & Francis, Scopus CiteScore 4.5, Q1 in General Mathematics)",
+      "DOI: 10.1080/25765299.2026.2651569",
+      "formulating mechanistic differential equations, analyzing stability/bifurcations, computing reproduction numbers"
+    ]
+  },
+  "parameter_estimation": {
+    "cluster_id": "parameter_estimation",
+    "label": "Structural & Practical Identifiability & Inverse Parameter Estimation",
+    "keywords": [
+      "parameter estimation", "identifiability", "structural identifiability",
+      "practical identifiability", "inverse problem", "calibration",
+      "bayesian inference", "data assimilation", "incubation period",
+      "surveillance data", "noisy data", "likelihood", "fitting"
+    ],
+    "verified_anchor": "Building on M.Sc. Applied Mathematics training (University of Rajshahi) and peer-reviewed vector-host ODE modeling (DOI: 10.1080/25765299.2026.2651569, OpenAlex: W4418659114), my graduate research focuses on assimilating noisy empirical incidence data into coupled compartmental ODEs.",
+    "core_pitch": "In compartmental vector-borne models, structural and practical identifiability of vector-side parameters and extrinsic incubation periods under single-season noisy outbreak incidence data remains a central inverse bottleneck. I aim to combine differential-algebraic identifiability screening with robust numerical calibration in Python and MATLAB to quantify parameter uncertainty directly from sparse surveillance time series.",
+    "cv_emphasis": "Emphasize PINN parameter identifiability research experience, SciPy/PyTorch numerical optimization, and peer-reviewed Dengue carrying-capacity ODE system.",
+    "allowed_quotes": [
+      "PINN parameter identifiability routines to assimilate empirical infection data into dynamical systems",
+      "training hybrid PINN architectures for parameter estimation from public health data",
+      "structural and practical identifiability analysis of compartmental epidemiological ODEs",
+      "DOI: 10.1080/25765299.2026.2651569"
+    ]
+  },
+  "pinns": {
+    "cluster_id": "pinns",
+    "label": "Physics-Informed Neural Networks (PINNs) & Scientific Machine Learning",
+    "keywords": [
+      "pinn", "pinns", "physics-informed", "neural ode", "sciml",
+      "scientific machine learning", "deep learning", "pytorch",
+      "hybrid model", "mechanistic-ml", "inverse modeling", "surrogate"
+    ],
+    "verified_anchor": "M.Sc. in Applied Mathematics (University of Rajshahi) with primary-author Q1 work on nonlinear Dengue ODE dynamics (DOI: 10.1080/25765299.2026.2651569, OpenAlex: W4418659114) and active graduate research on Physics-Informed Neural Network (PINN) parameter recovery.",
+    "core_pitch": "By embedding mechanistic biological ODE and PDE residuals directly inside PyTorch loss functions via Physics-Informed Neural Networks (PINNs) and Neural ODEs, inverse parameter recovery and latent compartment inference remain physically consistent even under sparse observations. I am keen to extend my mechanistic-ML modeling experience to develop interpretable hybrid solvers tailored to your lab's biological datasets.",
+    "cv_emphasis": "Prioritize PyTorch hybrid PINN architectures, Graduate Research Assistantship on PINN parameter identifiability, and Python/MATLAB scientific stack.",
+    "allowed_quotes": [
+      "training hybrid PINN architectures for parameter estimation from public health data",
+      "Researched PINN parameter identifiability routines to assimilate empirical infection data into dynamical systems",
+      "physics-informed deep learning",
+      "DOI: 10.1080/25765299.2026.2651569"
+    ]
+  },
+  "fractional": {
+    "cluster_id": "fractional",
+    "label": "Fractional-Order Calculus & Non-Markovian Memory Modeling",
+    "keywords": [
+      "fractional", "caputo", "caputo-fabrizio", "beta derivative",
+      "mittag-leffler", "adams-bashforth-moulton", "homotopy",
+      "memory effect", "non-markovian", "hereditary", "fdes", "fractional pde"
+    ],
+    "verified_anchor": "Author of peer-reviewed nonlinear Dengue carrying-capacity ODE research (DOI: 10.1080/25765299.2026.2651569, OpenAlex: W4418659114) and M.Sc. thesis/under-review Q1 work on Caputo fractional-order SARS-CoV-2 NB.1.8.1 modeling using Homotopy and Adams-Bashforth-Moulton methods.",
+    "core_pitch": "Caputo and beta-derivative fractional-order differential equations capture non-Markovian memory and hereditary dynamics that classical integer-order models overlook. In MATLAB and Python, I solve these non-local systems numerically via Adams-Bashforth-Moulton predictor-corrector schemes, RK4, and Homotopy Perturbation Methods, which I would love to apply to your research on complex biological dynamics.",
+    "cv_emphasis": "Feature under-review Caputo SARS-CoV-2 manuscript (ICSHSD 2025), Adams-Bashforth-Moulton & HPM numerical comparison, and Caputo/Caputo-Fabrizio/Beta derivative experience.",
+    "allowed_quotes": [
+      "Fractional-Order Modeling of SARS-CoV-2 Variant NB.1.8.1 Using Caputo Derivative: Comparative Analysis of Homotopy and Adams-Bashforth-Moulton Methods",
+      "Memory effects and hereditary properties in variant transmission dynamics via fractional calculus and numerical predictor-corrector algorithms",
+      "Developed simulation scripts in MATLAB and Python for fractional differential equations (Caputo & Caputo-Fabrizio)",
+      "Adams-Bashforth-Moulton Predictor-Corrector, Runge-Kutta (RK4)"
+    ]
+  },
+  "predator_prey": {
+    "cluster_id": "predator_prey",
+    "label": "Nonlinear Ecological Population Dynamics & Bifurcation Analysis",
+    "keywords": [
+      "predator-prey", "predator prey", "ecology", "ecological", "harvesting",
+      "allee", "hopf", "transcritical", "trophic", "population dynamics",
+      "carrying capacity", "conservation", "food web", "bioeconomic"
+    ],
+    "verified_anchor": "M.Sc. Applied Mathematics graduate (University of Rajshahi) and Q1 primary author analyzing nonlinear carrying-capacity population dynamics (DOI: 10.1080/25765299.2026.2651569, OpenAlex: W4418659114).",
+    "core_pitch": "My mathematical modeling background centers on nonlinear coupled differential systems featuring dynamic carrying-capacity constraints, threshold bifurcations, and harvesting or environmental intervention controls. I am eager to apply Hopf and transcritical bifurcation analysis, Lyapunov stability theory, and numerical continuation (RK4/MATLAB/Python) to your group's ecological and population-dynamics problems.",
+    "cv_emphasis": "Highlight dynamical systems stability, bifurcation analysis, optimal control theory, and Q1 carrying-capacity population modeling paper.",
+    "allowed_quotes": [
+      "Dynamical Systems, Bifurcation Analysis, Lyapunov Stability, Optimal Control Theory",
+      "Non-linear vector-host compartmental ODE system integrating dynamic environmental carrying capacity",
+      "implementing numerical solvers (Adams-Bashforth-Moulton, RK4)",
+      "DOI: 10.1080/25765299.2026.2651569"
+    ]
+  }
+}
