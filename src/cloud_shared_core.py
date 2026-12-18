@@ -135,6 +135,11 @@ class CloudNotifier:
 _CACHED_WORKING_MODEL: Optional[str] = None
 
 
+def get_last_working_model() -> str:
+    """Returns the last working Gemini model discovered in this process, or 'none'."""
+    return _CACHED_WORKING_MODEL or "none"
+
+
 def get_ranked_gemini_models(api_key: str) -> List[str]:
     """
     Dynamically auto-discovers and sorts active Gemini models by version descending.
@@ -489,7 +494,7 @@ class GoogleWorkspaceClient:
         return data.get("result")
 
     def ensure_three_tabs(self) -> None:
-        """Guarantees Scraped_Leads, Email_Drafts, Literature_Radar, Archive_History, and Manual_Ingest tabs exist with exact schema."""
+        """Guarantees all 8 schema.json tabs exist and non-destructively appends any missing trailing header columns."""
         schema = load_schema()
         tab_headers = {
             tab_name: [col["header"] for col in sorted(tab_cfg["columns"], key=lambda c: c["index"])]
@@ -498,10 +503,13 @@ class GoogleWorkspaceClient:
 
         if self.sheets:
             meta = self.sheets.spreadsheets().get(spreadsheetId=SPREADSHEET_ID).execute()
-            existing_tabs = {s["properties"]["title"] for s in meta.get("sheets", [])}
+            sheet_props = {
+                s["properties"]["title"]: s["properties"]
+                for s in meta.get("sheets", [])
+            }
             requests_body = []
-            for tab_name, headers in tab_headers.items():
-                if tab_name not in existing_tabs:
+            for tab_name in tab_headers:
+                if tab_name not in sheet_props:
                     requests_body.append({"addSheet": {"properties": {"title": tab_name}}})
 
             if requests_body:
@@ -509,12 +517,50 @@ class GoogleWorkspaceClient:
                     spreadsheetId=SPREADSHEET_ID,
                     body={"requests": requests_body}
                 ).execute()
-
                 for tab_name, headers in tab_headers.items():
-                    if tab_name not in existing_tabs:
+                    if tab_name not in sheet_props:
                         self.append_row(headers, tab_name=tab_name)
+
+            # Non-destructive header alignment for pre-existing tabs
+            expand_requests = []
+            for tab_name, headers in tab_headers.items():
+                if tab_name not in sheet_props:
+                    continue
+                props = sheet_props[tab_name]
+                row1_res = self.sheets.spreadsheets().values().get(
+                    spreadsheetId=SPREADSHEET_ID,
+                    range=f"{tab_name}!1:1"
+                ).execute()
+                row1 = (row1_res.get("values") or [[]])[0]
+                if len(row1) < len(headers):
+                    cur_grid_cols = props.get("gridProperties", {}).get("columnCount", len(row1))
+                    if cur_grid_cols < len(headers):
+                        expand_requests.append({
+                            "appendDimension": {
+                                "sheetId": props["sheetId"],
+                                "dimension": "COLUMNS",
+                                "length": len(headers) - cur_grid_cols
+                            }
+                        })
+                    if expand_requests:
+                        self.sheets.spreadsheets().batchUpdate(
+                            spreadsheetId=SPREADSHEET_ID,
+                            body={"requests": expand_requests}
+                        ).execute()
+                        expand_requests = []
+                    if len(row1) == 0:
+                        self.append_row(headers, tab_name=tab_name)
+                    else:
+                        missing = headers[len(row1):]
+                        start_col = col_index_to_letter(len(row1))
+                        end_col = col_index_to_letter(len(headers) - 1)
+                        self.update_cell_range(f"{start_col}1:{end_col}1", [missing], tab_name=tab_name)
         else:
             self._call_gas("ensure_tabs", tab_headers=tab_headers)
+
+    def ensure_all_tabs(self) -> None:
+        """Canonical alias for ensure_three_tabs() guaranteeing all 8 tabs."""
+        self.ensure_three_tabs()
 
     def get_all_rows(self, tab_name: str, raw: bool = False) -> List[List[str]]:
         if self.sheets:
@@ -582,6 +628,51 @@ class GoogleWorkspaceClient:
     def ensure_literature_tab(self) -> None:
         """Alias to ensure backward compatibility with literature radar."""
         self.ensure_three_tabs()
+
+
+def log_daemon_run(
+    ws: Any,
+    daemon: str,
+    status: str,
+    scanned: int,
+    deposited: int,
+    duration_sec: float,
+    model_used: str = "",
+    error: str = "",
+    trigger: str = "",
+) -> None:
+    """Appends a 9-column telemetry record to Tab 7 (Runs_Ledger) and alerts on failures."""
+    if not ws:
+        return
+    resolved_trigger = trigger or ("github_actions" if os.getenv("GITHUB_ACTIONS") == "true" else "local")
+    resolved_model = model_used or get_last_working_model()
+    ts_utc = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    safe_error = sanitize_input(error, max_len=300)
+    row = [
+        ts_utc,
+        str(daemon),
+        resolved_trigger,
+        str(status),
+        int(scanned),
+        int(deposited),
+        resolved_model,
+        round(float(duration_sec), 2),
+        safe_error,
+    ]
+    try:
+        ws.append_row(row, tab_name="Runs_Ledger")
+    except Exception as log_err:
+        print(f"[WARN] Runs_Ledger telemetry failed for {daemon}: {log_err}")
+
+    if str(status).upper() == "FAILED":
+        try:
+            CloudNotifier.notify(
+                f"🚨 *Daemon FAILED:* `{daemon}`\n"
+                f"Trigger: `{resolved_trigger}` | Duration: `{round(float(duration_sec), 2)}s`\n"
+                f"Error: {safe_error}"
+            )
+        except Exception:
+            pass
 
 
 class AcademicVerifier:

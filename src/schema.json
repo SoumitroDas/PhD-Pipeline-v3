@@ -1,5 +1,5 @@
 {
-  "version": "3.7",
+  "version": "3.8",
   "tabs": {
     "Scraped_Leads": {
       "columns": [
@@ -15,7 +15,9 @@
         {"index": 9, "key": "deadline", "header": "Deadline", "aliases": []},
         {"index": 10, "key": "status", "header": "Status", "aliases": ["Decision", "Decision / Status"]},
         {"index": 11, "key": "email", "header": "Verified Email", "aliases": ["Email"]},
-        {"index": 12, "key": "profile_url", "header": "Direct Profile URL", "aliases": ["Profile URL"]}
+        {"index": 12, "key": "profile_url", "header": "Direct Profile URL", "aliases": ["Profile URL"]},
+        {"index": 13, "key": "decline_reason", "header": "Decline Reason", "aliases": []},
+        {"index": 14, "key": "identity_confidence", "header": "Identity Confidence", "aliases": []}
       ]
     },
     "Email_Drafts": {
@@ -35,7 +37,11 @@
         {"index": 12, "key": "portal_link", "header": "Dept / Portal Link", "aliases": ["Portal Link"]},
         {"index": 13, "key": "profile_url", "header": "Direct Profile URL", "aliases": ["Profile URL"]},
         {"index": 14, "key": "last_contact", "header": "Last Contact Date", "aliases": []},
-        {"index": 15, "key": "snooze_until", "header": "Snooze Until Date", "aliases": []}
+        {"index": 15, "key": "snooze_until", "header": "Snooze Until Date", "aliases": []},
+        {"index": 16, "key": "gmail_thread_id", "header": "Gmail Thread ID", "aliases": []},
+        {"index": 17, "key": "followups_sent", "header": "Follow-Ups Sent", "aliases": []},
+        {"index": 18, "key": "my_response_status", "header": "My Response Status", "aliases": []},
+        {"index": 19, "key": "decline_reason", "header": "Decline Reason", "aliases": []}
       ]
     },
     "Literature_Radar": {
@@ -70,7 +76,11 @@
         {"index": 12, "key": "portal_link", "header": "Dept / Portal Link", "aliases": ["Portal Link"]},
         {"index": 13, "key": "profile_url", "header": "Direct Profile URL", "aliases": ["Profile URL"]},
         {"index": 14, "key": "last_contact", "header": "Last Contact Date", "aliases": []},
-        {"index": 15, "key": "snooze_until", "header": "Snooze Until Date", "aliases": []}
+        {"index": 15, "key": "snooze_until", "header": "Snooze Until Date", "aliases": []},
+        {"index": 16, "key": "gmail_thread_id", "header": "Gmail Thread ID", "aliases": []},
+        {"index": 17, "key": "followups_sent", "header": "Follow-Ups Sent", "aliases": []},
+        {"index": 18, "key": "my_response_status", "header": "My Response Status", "aliases": []},
+        {"index": 19, "key": "decline_reason", "header": "Decline Reason", "aliases": []}
       ]
     },
     "Manual_Ingest": {
@@ -78,6 +88,48 @@
         {"index": 0, "key": "timestamp", "header": "Timestamp", "aliases": []},
         {"index": 1, "key": "raw_context", "header": "Raw Paste / Lead Context", "aliases": []},
         {"index": 2, "key": "notes", "header": "Notes", "aliases": ["Status"]}
+      ]
+    },
+    "Applications_Tracker": {
+      "columns": [
+        {"index": 0, "key": "app_id", "header": "App ID", "aliases": []},
+        {"index": 1, "key": "pi_name", "header": "PI Name", "aliases": []},
+        {"index": 2, "key": "university", "header": "University", "aliases": []},
+        {"index": 3, "key": "country", "header": "Country", "aliases": []},
+        {"index": 4, "key": "department", "header": "Department", "aliases": []},
+        {"index": 5, "key": "portal_url", "header": "Program / Portal URL", "aliases": []},
+        {"index": 6, "key": "deadline_iso", "header": "Deadline (ISO)", "aliases": []},
+        {"index": 7, "key": "iana_timezone", "header": "IANA Timezone", "aliases": []},
+        {"index": 8, "key": "fee_waiver", "header": "Fee & Waiver Status", "aliases": []},
+        {"index": 9, "key": "checklist_json", "header": "Documents Checklist JSON", "aliases": []},
+        {"index": 10, "key": "english_gre", "header": "English / GRE Status", "aliases": []},
+        {"index": 11, "key": "scholarship", "header": "Scholarship Name", "aliases": []},
+        {"index": 12, "key": "referees_json", "header": "Referees JSON", "aliases": []},
+        {"index": 13, "key": "stage", "header": "Stage", "aliases": []}
+      ]
+    },
+    "Runs_Ledger": {
+      "columns": [
+        {"index": 0, "key": "run_timestamp", "header": "Run Timestamp", "aliases": []},
+        {"index": 1, "key": "daemon", "header": "Daemon", "aliases": []},
+        {"index": 2, "key": "trigger", "header": "Trigger", "aliases": []},
+        {"index": 3, "key": "status", "header": "Status", "aliases": []},
+        {"index": 4, "key": "items_scanned", "header": "Items Scanned", "aliases": []},
+        {"index": 5, "key": "items_deposited", "header": "Items Deposited", "aliases": []},
+        {"index": 6, "key": "model_used", "header": "Model Used", "aliases": []},
+        {"index": 7, "key": "duration_sec", "header": "Duration (s)", "aliases": []},
+        {"index": 8, "key": "last_log_error", "header": "Last Log / Error", "aliases": []}
+      ]
+    },
+    "Audit_Log": {
+      "columns": [
+        {"index": 0, "key": "timestamp", "header": "Timestamp", "aliases": []},
+        {"index": 1, "key": "actor", "header": "Actor", "aliases": []},
+        {"index": 2, "key": "action", "header": "Action", "aliases": []},
+        {"index": 3, "key": "tab", "header": "Tab", "aliases": []},
+        {"index": 4, "key": "row", "header": "Row", "aliases": []},
+        {"index": 5, "key": "before_json", "header": "Before JSON", "aliases": []},
+        {"index": 6, "key": "after_json", "header": "After JSON", "aliases": []}
       ]
     }
   }

@@ -61,11 +61,16 @@ STANDARD_TAB_WIDTHS = {
         (13, 14, 180), # Col N: Direct Profile URL
         (14, 15, 110), # Col O: Last Contact Date
         (15, 16, 110), # Col P: Snooze Until Date
+        (16, 17, 160), # Col Q: Gmail Thread ID
+        (17, 18, 120), # Col R: Follow-Ups Sent
+        (18, 19, 150), # Col S: My Response Status
+        (19, 20, 180), # Col T: Decline Reason
     ],
     "Archive_History": [
         (0, 1, 110), (1, 2, 180), (2, 3, 220), (3, 4, 260), (4, 5, 340),
         (5, 6, 220), (6, 7, 120), (7, 8, 120), (8, 9, 340), (9, 10, 110),
-        (10, 11, 110), (11, 12, 130), (12, 13, 180), (13, 14, 180), (14, 15, 110), (15, 16, 110)
+        (10, 11, 110), (11, 12, 130), (12, 13, 180), (13, 14, 180), (14, 15, 110),
+        (15, 16, 110), (16, 17, 160), (17, 18, 120), (18, 19, 150), (19, 20, 180)
     ],
     "Scraped_Leads": [
         (0, 1, 110),   # Col A: Date Found
@@ -81,6 +86,8 @@ STANDARD_TAB_WIDTHS = {
         (10, 11, 120), # Col K: Decision
         (11, 12, 220), # Col L: Verified Email
         (12, 13, 180), # Col M: Profile URL
+        (13, 14, 180), # Col N: Decline Reason
+        (14, 15, 160), # Col O: Identity Confidence
     ],
     "Literature_Radar": [
         (0, 1, 110), (1, 2, 240), (2, 3, 200), (3, 4, 160), (4, 5, 110),
@@ -88,6 +95,19 @@ STANDARD_TAB_WIDTHS = {
     ],
     "Manual_Ingest": [
         (0, 1, 130), (1, 2, 450), (2, 3, 220)
+    ],
+    "Applications_Tracker": [
+        (0, 1, 130), (1, 2, 180), (2, 3, 200), (3, 4, 120), (4, 5, 180),
+        (5, 6, 220), (6, 7, 130), (7, 8, 140), (8, 9, 160), (9, 10, 260),
+        (10, 11, 160), (11, 12, 180), (12, 13, 220), (13, 14, 140)
+    ],
+    "Runs_Ledger": [
+        (0, 1, 180), (1, 2, 110), (2, 3, 130), (3, 4, 110), (4, 5, 120),
+        (5, 6, 130), (6, 7, 200), (7, 8, 110), (8, 9, 320)
+    ],
+    "Audit_Log": [
+        (0, 1, 180), (1, 2, 130), (2, 3, 140), (3, 4, 150), (4, 5, 90),
+        (5, 6, 280), (6, 7, 280)
     ]
 }
 
@@ -300,7 +320,7 @@ class SheetContrastOptimizerV34:
         sheet_map = {s["properties"]["title"]: s["properties"]["sheetId"] for s in meta.get("sheets", [])}
 
         requests_list = []
-        target_tabs = ["Scraped_Leads", "Email_Drafts", "Literature_Radar", "Archive_History", "Manual_Ingest"]
+        target_tabs = list(STANDARD_TAB_WIDTHS.keys())
 
         for tab_name in target_tabs:
             if tab_name not in sheet_map:

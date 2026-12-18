@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PhD Pipeline v3.7 - Offline Contract & Schema Parity Test Suite (5 Checks)
+PhD Pipeline v3.8 - Offline Contract & Schema Parity Test Suite (6 Checks)
 Runs purely offline (zero network or Google API calls required).
 """
 
@@ -22,7 +22,14 @@ REPO_ROOT = os.path.dirname(SRC_DIR)
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
-from cloud_shared_core import load_schema, col_index_to_letter, HeaderMap
+import cloud_shared_core
+from cloud_shared_core import (
+    load_schema,
+    col_index_to_letter,
+    HeaderMap,
+    log_daemon_run,
+    CloudNotifier,
+)
 from optimize_sheet_v34 import STANDARD_TAB_WIDTHS
 
 
@@ -35,11 +42,14 @@ def check_schema_integrity() -> Tuple[bool, str]:
         schema = json.load(f)
 
     expected_counts = {
-        "Scraped_Leads": 13,
-        "Email_Drafts": 16,
+        "Scraped_Leads": 15,
+        "Email_Drafts": 20,
         "Literature_Radar": 11,
-        "Archive_History": 16,
+        "Archive_History": 20,
         "Manual_Ingest": 3,
+        "Applications_Tracker": 14,
+        "Runs_Ledger": 9,
+        "Audit_Log": 7,
     }
     tabs = schema.get("tabs", {})
     if set(tabs.keys()) != set(expected_counts.keys()):
@@ -65,23 +75,26 @@ def check_schema_integrity() -> Tuple[bool, str]:
     if tabs["Email_Drafts"]["columns"] != tabs["Archive_History"]["columns"]:
         return False, "Email_Drafts and Archive_History columns do not match"
 
-    return True, "All 5 tabs in src/schema.json have contiguous 0-based indices, unique keys, and Archive_History 16-col parity."
+    return True, "All 8 tabs in src/schema.json have contiguous 0-based indices, unique keys, and Archive_History 20-col parity."
 
 
 def check_headermap_resolution() -> Tuple[bool, str]:
     assert col_index_to_letter(0) == "A"
     assert col_index_to_letter(15) == "P"
+    assert col_index_to_letter(19) == "T"
     assert col_index_to_letter(25) == "Z"
     assert col_index_to_letter(26) == "AA"
     assert col_index_to_letter(27) == "AB"
 
     # 1. Canonical headers
     hm_canon = HeaderMap("Email_Drafts", HeaderMap("Email_Drafts").headers())
-    assert hm_canon.width() == 16
+    assert hm_canon.width() == 20
     assert hm_canon.idx("notes") == 8
     assert hm_canon.col_num("notes") == 9
     assert hm_canon.col_letter("notes") == "I"
     assert hm_canon.col_letter("snooze_until") == "P"
+    assert hm_canon.col_letter("gmail_thread_id") == "Q"
+    assert hm_canon.col_letter("decline_reason") == "T"
 
     # 2. Legacy aliases
     legacy_ed_headers = [
@@ -97,12 +110,15 @@ def check_headermap_resolution() -> Tuple[bool, str]:
     assert hm_alias.idx("deadline") == 11
     assert hm_alias.idx("portal_link") == 12
     assert hm_alias.idx("profile_url") == 13
+    assert hm_alias.idx("decline_reason") == 19  # positional fallback
 
     hm_scraped = HeaderMap("Scraped_Leads", ["Date Found", "PI Name", "Decision", "Email", "Paper 1 & DOI"])
+    assert hm_scraped.width() == 15
     assert hm_scraped.idx("status") == 2
     assert hm_scraped.col_letter("status") == "C"
     assert hm_scraped.idx("email") == 3
     assert hm_scraped.idx("paper_1") == 4
+    assert hm_scraped.idx("identity_confidence") == 14
 
     # 3. Reordered header row
     reordered = [
@@ -119,16 +135,21 @@ def check_headermap_resolution() -> Tuple[bool, str]:
     assert hm_reord.get(sample_row, "notes") == "Note body"
     assert hm_reord.get(sample_row, "f1_due", "MISSING") == "MISSING"
 
-    # 4. Empty header row -> positional fallback
+    # 4. Empty header row -> positional fallback across Tabs 4, 6, 7, 8
     hm_empty = HeaderMap("Archive_History", [])
+    assert hm_empty.width() == 20
     assert hm_empty.idx("snooze_until") == 15
     assert hm_empty.col_letter("profile_url") == "N"
-    assert hm_empty.col_letter("notes") == "I"
+    assert hm_empty.col_letter("decline_reason") == "T"
+
+    assert HeaderMap("Applications_Tracker").width() == 14
+    assert HeaderMap("Runs_Ledger").width() == 9
+    assert HeaderMap("Audit_Log").width() == 7
 
     hm_radar = HeaderMap("Literature_Radar", ["Abstract"])
     assert hm_radar.idx("abstract_notes") == 0
 
-    return True, "HeaderMap resolves canonical headers, legacy aliases, reordered headers, and empty-row fallbacks."
+    return True, "HeaderMap resolves canonical headers, legacy aliases, reordered headers, and empty-row fallbacks across 8 tabs."
 
 
 def check_python_width_and_schema_parity() -> Tuple[bool, str]:
@@ -145,7 +166,7 @@ def check_python_width_and_schema_parity() -> Tuple[bool, str]:
             if span[0] != i or span[1] != i + 1 or span[2] <= 0:
                 return False, f"{tab_name}: invalid width tuple {span} at index {i}"
 
-    return True, "optimize_sheet_v34.STANDARD_TAB_WIDTHS and cloud_shared_core.load_schema() match src/schema.json across all 5 tabs."
+    return True, "optimize_sheet_v34.STANDARD_TAB_WIDTHS and cloud_shared_core.load_schema() match src/schema.json across all 8 tabs."
 
 
 def check_code_gs_syntax_and_schema_parity() -> Tuple[bool, str]:
@@ -171,7 +192,11 @@ def check_code_gs_syntax_and_schema_parity() -> Tuple[bool, str]:
 
         eval_script = (
             "const fs = require('fs'); const vm = require('vm');"
-            "const code = fs.readFileSync(process.argv[1], 'utf8') + '\\n;globalThis.__EXPORTS__ = { headers: SCHEMA_TAB_HEADERS, map: buildColMap([\"PI Name\", \"Profile URL\"], \"Email_Drafts\") };';"
+            "const code = fs.readFileSync(process.argv[1], 'utf8') + '\\n;globalThis.__EXPORTS__ = { "
+            "headers: SCHEMA_TAB_HEADERS, "
+            "mapED: buildColMap([\"PI Name\", \"Profile URL\"], \"Email_Drafts\"), "
+            "mapRuns: buildColMap([\"Daemon\", \"Status\", \"Run Timestamp\"], \"Runs_Ledger\") "
+            "};';"
             "const sandbox = { PropertiesService: { getScriptProperties: () => ({ getProperty: () => '' }) } };"
             "vm.runInNewContext(code, sandbox);"
             "console.log(JSON.stringify(sandbox.__EXPORTS__));"
@@ -181,9 +206,12 @@ def check_code_gs_syntax_and_schema_parity() -> Tuple[bool, str]:
             return False, f"Failed evaluating Code.gs schema in Node: {res.stderr.strip()}"
         parsed = json.loads(res.stdout.strip())
         gs_headers = parsed.get("headers", {})
-        test_map = parsed.get("map", {})
+        test_map = parsed.get("mapED", {})
+        test_runs = parsed.get("mapRuns", {})
         if test_map.get("pi_name") != 0 or test_map.get("profile_url") != 1:
-            return False, f"Code.gs buildColMap failed reordered header check: {test_map}"
+            return False, f"Code.gs buildColMap failed reordered Email_Drafts check: {test_map}"
+        if test_runs.get("daemon") != 0 or test_runs.get("status") != 1 or test_runs.get("run_timestamp") != 2:
+            return False, f"Code.gs buildColMap failed reordered Runs_Ledger check: {test_runs}"
     else:
         m = re.search(r"const\s+SCHEMA_TAB_HEADERS\s*=\s*(\{[\s\S]*?\});", code_text)
         if not m:
@@ -195,7 +223,7 @@ def check_code_gs_syntax_and_schema_parity() -> Tuple[bool, str]:
         return False, f"Code.gs SCHEMA_TAB_HEADERS mismatch with src/schema.json: {gs_headers} != {schema_tabs}"
 
     node_note = "node --check passed" if node_bin else "node absent (regex fallback used)"
-    return True, f"Code.gs ({node_note}) SCHEMA_TAB_HEADERS matches src/schema.json for all 5 tabs."
+    return True, f"Code.gs ({node_note}) SCHEMA_TAB_HEADERS matches src/schema.json for all 8 tabs."
 
 
 def check_action_contracts() -> Tuple[bool, str]:
@@ -215,7 +243,6 @@ def check_action_contracts() -> Tuple[bool, str]:
     ]
 
     dispatched: Set[str] = set()
-    per_file: Dict[str, List[str]] = {}
     for rel in scan_targets:
         full_path = os.path.join(REPO_ROOT, rel)
         with open(full_path, "r", encoding="utf-8") as f:
@@ -228,14 +255,12 @@ def check_action_contracts() -> Tuple[bool, str]:
         )
         actions = {a or b for a, b in hits}
 
-        # Handle triggerDaemon('scout' | 'drafter' | 'nagger' | 'radar') -> 'trigger_' + daemon in docs/index.html
         if "action: 'trigger_' + daemon" in txt or 'action: "trigger_" + daemon' in txt:
             for d in re.findall(r"triggerDaemon\(\s*['\"]([a-zA-Z0-9_]+)['\"]", txt):
                 actions.add(f"trigger_{d}")
             for d in re.findall(r"\b(scout|drafter|nagger|radar)\s*:", txt):
                 actions.add(f"trigger_{d}")
 
-        per_file[rel] = sorted(actions)
         dispatched.update(actions)
 
     missing = sorted(dispatched - handled_actions)
@@ -245,9 +270,53 @@ def check_action_contracts() -> Tuple[bool, str]:
     return True, f"All {len(dispatched)} dispatched GAS actions ({sorted(dispatched)}) have handlers in Code.gs."
 
 
+def check_runs_ledger_telemetry() -> Tuple[bool, str]:
+    expected_width = HeaderMap("Runs_Ledger").width()
+    if expected_width != 9:
+        return False, f"Expected Runs_Ledger width 9, got {expected_width}"
+
+    class MockWS:
+        def __init__(self):
+            self.rows = []
+
+        def append_row(self, row, tab_name):
+            self.rows.append((tab_name, row))
+
+    ws = MockWS()
+    alerts = []
+    orig_notify = CloudNotifier.notify
+    CloudNotifier.notify = staticmethod(lambda msg: alerts.append(msg))
+    try:
+        log_daemon_run(ws, "scout", "SUCCESS", 12, 4, 1.236, model_used="models/gemini-3.8-flash", trigger="local")
+        log_daemon_run(ws, "radar", "FAILED", 5, 0, 2.5, error="TimeoutError: api stalled", trigger="github_actions")
+    finally:
+        CloudNotifier.notify = orig_notify
+
+    if len(ws.rows) != 2:
+        return False, f"Expected 2 appended telemetry rows, got {len(ws.rows)}"
+
+    for tab_name, row in ws.rows:
+        if tab_name != "Runs_Ledger":
+            return False, f"Expected Runs_Ledger tab, got {tab_name}"
+        if len(row) != expected_width:
+            return False, f"Expected {expected_width}-column Runs_Ledger row, got {len(row)}: {row}"
+
+    r_ok = ws.rows[0][1]
+    assert r_ok[1] == "scout" and r_ok[2] == "local" and r_ok[3] == "SUCCESS"
+    assert r_ok[4] == 12 and r_ok[5] == 4 and r_ok[6] == "models/gemini-3.8-flash" and r_ok[7] == 1.24
+
+    r_fail = ws.rows[1][1]
+    assert r_fail[1] == "radar" and r_fail[2] == "github_actions" and r_fail[3] == "FAILED"
+    assert "TimeoutError" in r_fail[8]
+    if len(alerts) != 1 or "radar" not in alerts[0]:
+        return False, f"Expected 1 FAILED Telegram alert for radar, got {alerts}"
+
+    return True, "log_daemon_run produces exact 9-column Runs_Ledger rows and triggers alert on FAILED status."
+
+
 def run_all_contracts() -> bool:
     print("=" * 68)
-    print("  PhD Pipeline v3.7 - Offline Contract & Schema Parity Suite (5 Checks)")
+    print("  PhD Pipeline v3.8 - Offline Contract & Schema Parity Suite (6 Checks)")
     print("=" * 68)
 
     checks = [
@@ -256,6 +325,7 @@ def run_all_contracts() -> bool:
         ("3. Python Width & Schema Parity", check_python_width_and_schema_parity),
         ("4. Code.gs Syntax & Schema Parity", check_code_gs_syntax_and_schema_parity),
         ("5. Frontend/Python -> Code.gs Action Contract", check_action_contracts),
+        ("6. Runs_Ledger Telemetry Width & Failure Alert", check_runs_ledger_telemetry),
     ]
 
     all_ok = True
@@ -271,7 +341,7 @@ def run_all_contracts() -> bool:
             all_ok = False
 
     print("\n" + "=" * 68)
-    print("  CONTRACT SUITE SUMMARY: " + ("5/5 PASSED" if all_ok else "FAILED"))
+    print("  CONTRACT SUITE SUMMARY: " + ("6/6 PASSED" if all_ok else "FAILED"))
     print("=" * 68)
     return all_ok
 
