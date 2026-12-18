@@ -3037,6 +3037,206 @@ ${esc(body || '(No email body content)')}
       if (el) el.remove();
     }
 
+    let pendingAgentActions = {};
+    let agentActionCounter = 0;
+
+    function appendToolPills(toolsUsed) {
+      if (!Array.isArray(toolsUsed) || toolsUsed.length === 0) return;
+      const container = document.getElementById('chatMessages');
+      if (!container) return;
+      const div = document.createElement('div');
+      div.className = "flex items-center gap-1.5 flex-wrap pl-8 max-w-[90%]";
+      div.innerHTML = toolsUsed.map(t => {
+        const lbl = (typeof t === 'object' && t !== null) ? (t.label || t.tool || 'Tool') : String(t);
+        return `<span class="px-2 py-0.5 rounded-full bg-indigo-950/50 border border-indigo-500/30 text-[10px] font-semibold text-indigo-300">${esc(lbl)}</span>`;
+      }).join('');
+      container.appendChild(div);
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function cancelAgentPendingAction(actionId) {
+      const footer = document.getElementById('agentCardFooter-' + actionId);
+      if (footer) {
+        footer.innerHTML = '<span class="text-[10px] text-gray-400 italic">❌ Cancelled — no changes applied.</span>';
+      }
+      delete pendingAgentActions[actionId];
+    }
+
+    async function confirmAgentCrmAction(actionId) {
+      const act = pendingAgentActions[actionId];
+      if (!act) return;
+      const footer = document.getElementById('agentCardFooter-' + actionId);
+      if (footer) {
+        footer.innerHTML = '<span class="text-[10px] text-indigo-300"><i class="fa-solid fa-circle-notch fa-spin mr-1"></i> Applying Audit-Logged CRM update...</span>';
+      }
+      try {
+        const res = await postGAS({
+          action: 'confirm_agent_crm_update',
+          tab: act.tab,
+          row: act.row,
+          changes: act.after
+        });
+        const auditRow = res.audit_row || 0;
+        if (footer) {
+          footer.innerHTML = `
+            <div class="flex items-center justify-between gap-2 w-full">
+              <span class="text-[10px] font-bold text-emerald-300">✅ Applied${auditRow ? ' (Audit #' + esc(auditRow) + ')' : ''}</span>
+              <button type="button" onclick="undoAgentCrmAction('${actionId}', ${Number(auditRow)})"
+                      class="px-2.5 py-1 rounded-lg bg-amber-600/30 hover:bg-amber-600 text-amber-200 hover:text-white border border-amber-500/40 text-[10px] font-bold transition active:scale-95">
+                ↩️ Undo
+              </button>
+            </div>
+          `;
+        }
+        showToast(`✅ Applied update to ${act.tab} row ${act.row}`);
+        fetchLiveStats();
+      } catch (err) {
+        if (footer) {
+          footer.innerHTML = `<span class="text-[10px] text-rose-400">❌ Failed: ${esc(err.message)}</span>`;
+        }
+      }
+    }
+
+    async function undoAgentCrmAction(actionId, auditRow) {
+      const footer = document.getElementById('agentCardFooter-' + actionId);
+      if (footer) {
+        footer.innerHTML = '<span class="text-[10px] text-amber-300"><i class="fa-solid fa-circle-notch fa-spin mr-1"></i> Rolling back...</span>';
+      }
+      try {
+        const res = await postGAS({
+          action: 'undo_last_action',
+          audit_row: Number(auditRow || 0)
+        });
+        if (footer) {
+          footer.innerHTML = `<span class="text-[10px] font-bold text-amber-300">↩️ Reverted (${esc(res.restored_tab || 'CRM')} row ${esc(res.restored_row || '')})</span>`;
+        }
+        showToast('↩️ Reverted confirmed CRM update');
+        fetchLiveStats();
+      } catch (err) {
+        if (footer) {
+          footer.innerHTML = `<span class="text-[10px] text-rose-400">❌ Undo failed: ${esc(err.message)}</span>`;
+        }
+      }
+    }
+
+    async function confirmAgentCodePr(actionId) {
+      const act = pendingAgentActions[actionId];
+      if (!act) return;
+      const footer = document.getElementById('agentCardFooter-' + actionId);
+      if (footer) {
+        footer.innerHTML = '<span class="text-[10px] text-indigo-300"><i class="fa-solid fa-circle-notch fa-spin mr-1"></i> Creating agent/patch-* branch & opening PR...</span>';
+      }
+      try {
+        const res = await postGAS({
+          action: 'confirm_agent_code_pr',
+          path: act.path,
+          search_snippet: act.search_snippet,
+          replace_snippet: act.replace_snippet,
+          pr_title: act.pr_title,
+          pr_summary: act.pr_summary
+        });
+        const prUrl = safeUrl(res.pr_url || '');
+        if (footer) {
+          footer.innerHTML = `
+            <div class="flex items-center justify-between gap-2 w-full flex-wrap">
+              <span class="text-[10px] font-bold text-emerald-300">✅ PR Created on <code>${esc(res.branch || '')}</code></span>
+              <a href="${esc(prUrl)}" target="_blank" rel="noopener noreferrer"
+                 class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold inline-flex items-center gap-1 shadow transition">
+                🔗 Review PR #${esc(res.pr_number || '')} on GitHub ↗
+              </a>
+            </div>
+          `;
+        }
+        showToast(`🚀 Opened Pull Request #${res.pr_number || ''}`);
+      } catch (err) {
+        if (footer) {
+          footer.innerHTML = `<span class="text-[10px] text-rose-400">❌ PR failed: ${esc(err.message)}</span>`;
+        }
+      }
+    }
+
+    function appendPendingActionCard(actionObj) {
+      if (!actionObj || typeof actionObj !== 'object') return;
+      const container = document.getElementById('chatMessages');
+      if (!container) return;
+
+      agentActionCounter++;
+      const actionId = 'act-' + agentActionCounter;
+      pendingAgentActions[actionId] = actionObj;
+
+      const card = document.createElement('div');
+      card.className = "pl-8 max-w-[95%]";
+
+      if (actionObj.level === 1 || actionObj.type === 'crm_update') {
+        const beforeObj = actionObj.before || {};
+        const afterObj = actionObj.after || {};
+        const diffRowsHtml = Object.keys(afterObj).map(k => `
+          <div class="p-2 rounded-lg bg-card/80 border border-border/60 space-y-1">
+            <div class="text-[9px] uppercase font-bold text-indigo-300">${esc(k)}</div>
+            <div class="text-[10px] text-rose-300 line-through break-words">- ${esc(beforeObj[k] || '(empty)')}</div>
+            <div class="text-[10px] text-emerald-300 font-semibold break-words">+ ${esc(afterObj[k] || '(empty)')}</div>
+          </div>
+        `).join('');
+
+        card.innerHTML = `
+          <div class="bg-surface/95 border border-amber-500/40 rounded-2xl p-3 space-y-2.5 shadow-lg text-xs">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[9px] font-extrabold uppercase">Level 1 • CRM Update Proposal</span>
+              <span class="text-[10px] text-gray-300 font-mono">${esc(actionObj.tab || '')} • Row ${esc(actionObj.row || '')}${actionObj.pi_name ? ' • ' + esc(actionObj.pi_name) : ''}</span>
+            </div>
+            ${actionObj.reason ? `<p class="text-[11px] text-gray-300"><strong class="text-gray-200">Reason:</strong> ${esc(actionObj.reason)}</p>` : ''}
+            <div class="space-y-1.5">${diffRowsHtml}</div>
+            <div id="agentCardFooter-${actionId}" class="pt-1 flex items-center justify-end gap-2">
+              <button type="button" onclick="cancelAgentPendingAction('${actionId}')"
+                      class="px-2.5 py-1 rounded-lg bg-card hover:bg-border text-gray-300 border border-border text-[10px] font-bold transition">
+                ❌ Cancel
+              </button>
+              <button type="button" onclick="confirmAgentCrmAction('${actionId}')"
+                      class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold shadow transition active:scale-95">
+                ✅ Confirm & Apply
+              </button>
+            </div>
+          </div>
+        `;
+      } else if (actionObj.level === 2 || actionObj.type === 'code_pr') {
+        const remLines = String(actionObj.search_snippet || '').split('\n').map(l => `<div class="bg-rose-950/50 text-rose-300 px-1.5 whitespace-pre-wrap break-all">- ${esc(l)}</div>`).join('');
+        const addLines = String(actionObj.replace_snippet || '').split('\n').map(l => `<div class="bg-emerald-950/50 text-emerald-300 px-1.5 whitespace-pre-wrap break-all">+ ${esc(l)}</div>`).join('');
+
+        card.innerHTML = `
+          <div class="bg-surface/95 border border-purple-500/40 rounded-2xl p-3 space-y-2.5 shadow-lg text-xs">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/40 text-[9px] font-extrabold uppercase">Level 2 • Code PR Proposal</span>
+              <span class="text-[10px] text-cyan-300 font-mono">${esc(actionObj.path || '')}</span>
+            </div>
+            <div>
+              <div class="font-bold text-white text-[11px]">${esc(actionObj.pr_title || '')}</div>
+              ${actionObj.pr_summary ? `<p class="text-[10px] text-gray-400 mt-0.5">${esc(actionObj.pr_summary)}</p>` : ''}
+            </div>
+            <div class="rounded-lg bg-card border border-border p-2 mono text-[10px] max-h-48 overflow-y-auto space-y-0.5">
+              ${remLines}
+              ${addLines}
+            </div>
+            <div class="text-[9px] text-amber-300/90 bg-amber-950/30 border border-amber-500/30 rounded-lg px-2 py-1">
+              🔒 Opens PR on <code>agent/patch-*</code> branch — never pushes to <code>Smain</code>.
+            </div>
+            <div id="agentCardFooter-${actionId}" class="pt-1 flex items-center justify-end gap-2">
+              <button type="button" onclick="cancelAgentPendingAction('${actionId}')"
+                      class="px-2.5 py-1 rounded-lg bg-card hover:bg-border text-gray-300 border border-border text-[10px] font-bold transition">
+                ❌ Cancel
+              </button>
+              <button type="button" onclick="confirmAgentCodePr('${actionId}')"
+                      class="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold shadow transition active:scale-95">
+                🚀 Open Pull Request
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      container.appendChild(card);
+      container.scrollTop = container.scrollHeight;
+    }
+
     async function handleChatSubmit(e) {
       if (e && e.preventDefault) e.preventDefault();
       const input = document.getElementById('chatInput');
@@ -3064,8 +3264,14 @@ ${esc(body || '(No email body content)')}
           crm_data: minifiedData
         });
         removeLoadingIndicator(loadingId);
+        if (res && Array.isArray(res.tools_used) && res.tools_used.length > 0) {
+          appendToolPills(res.tools_used);
+        }
         const replyText = (res && (res.reply || res.text || res.response)) || "No response generated.";
         appendAIMessage(replyText);
+        if (res && res.pending_action) {
+          appendPendingActionCard(res.pending_action);
+        }
       } catch (err) {
         removeLoadingIndicator(loadingId);
         appendAIMessage(`❌ Error: ${err.message}\nMake sure your GEMINI_API_KEY is configured in Script Properties.`);

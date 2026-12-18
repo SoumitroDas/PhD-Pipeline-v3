@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PhD Pipeline v3.8 - Offline Contract & Schema Parity Test Suite (9 Checks)
+PhD Pipeline v3.8 - Offline Contract & Schema Parity Test Suite (10 Checks)
 Runs purely offline (zero network or Google API calls required).
 """
 
@@ -558,9 +558,75 @@ def check_p2_2_grants_brief_and_reputation() -> Tuple[bool, str]:
     return True, "Grant record parser, yield penalty, reputation guard, 5-section morning brief, and undo UI parity passed."
 
 
+def check_p2_3_agentic_guardrails() -> Tuple[bool, str]:
+    code_gs_path = os.path.join(REPO_ROOT, "Code.gs")
+    code_text = open(code_gs_path, "r", encoding="utf-8").read()
+    html_text = open(os.path.join(REPO_ROOT, "docs", "index.html"), "r", encoding="utf-8").read()
+
+    assert "confirm_agent_crm_update" in html_text and "confirm_agent_crm_update" in code_text
+    assert "confirm_agent_code_pr" in html_text and "confirm_agent_code_pr" in code_text
+
+    # Static safety check inside confirm_agent_code_pr handler block
+    m_pr = re.search(r'if\s*\(\s*data\.action\s*===\s*"confirm_agent_code_pr"\s*\)([\s\S]*?)throw new Error\("Unknown action', code_text)
+    if not m_pr:
+        return False, "Could not locate confirm_agent_code_pr handler block in Code.gs"
+    pr_block = m_pr.group(1)
+    if "agent/patch-" not in pr_block or "branch: newBranch" not in pr_block:
+        return False, "confirm_agent_code_pr must enforce agent/patch- branch naming and pass branch: newBranch"
+    if re.search(r'putPayload[\s\S]{0,200}branch\s*:\s*["\']Smain["\']', pr_block):
+        return False, "Safety violation: putPayload must never commit directly to Smain"
+
+    node_bin = shutil.which("node")
+    if not node_bin:
+        return False, "Node.js is required to execute Code.gs agentic guardrail unit checks"
+
+    # Syntax check docs/index.html inline scripts
+    scripts = re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", html_text, re.S | re.I)
+    for idx, s in enumerate(scripts):
+        if not s.strip():
+            continue
+        chk = subprocess.run([node_bin, "--check"], input=s, capture_output=True, text=True, encoding="utf-8")
+        if chk.returncode != 0:
+            return False, f"docs/index.html script[{idx}] failed node --check: {chk.stderr.strip()}"
+
+    eval_script = (
+        "const fs = require('fs'); const vm = require('vm'); const assert = require('assert');"
+        "const code = fs.readFileSync(process.argv[1], 'utf8');"
+        "const sandbox = { PropertiesService: { getScriptProperties: () => ({ getProperty: () => '' }) } };"
+        "vm.runInNewContext(code, sandbox);"
+        "for (const okPath of ['src/scout_v3.py', 'docs/index.html', 'assets/proposal_bank.json', 'Code.gs', 'GmailSync.gs']) {"
+        "  assert.strictEqual(sandbox.validateAgentCodePath(okPath).ok, true, 'Expected allowed: ' + okPath);"
+        "}"
+        "for (const badPath of ['.github/workflows/phd_pipeline_v3.yml', '../secret.txt', '.env', '.git/config', '/abs/path.py']) {"
+        "  assert.strictEqual(sandbox.validateAgentCodePath(badPath).ok, false, 'Expected rejected: ' + badPath);"
+        "}"
+        "assert.strictEqual(sandbox.validateAgentCrmChanges('Audit_Log', { notes: 'x' }).ok, false);"
+        "assert.strictEqual(sandbox.validateAgentCrmChanges('Runs_Ledger', { status: 'SUCCESS' }).ok, false);"
+        "assert.strictEqual(sandbox.validateAgentCrmChanges('Email_Drafts', { email: 'a@b.com' }).ok, false);"
+        "assert.strictEqual(sandbox.validateAgentCrmChanges('Email_Drafts', { gmail_thread_id: 't1' }).ok, false);"
+        "const okED = sandbox.validateAgentCrmChanges('Email_Drafts', { reply_status: 'Positive', snooze_until: '2026-12-30' });"
+        "assert.strictEqual(okED.ok, true);"
+        "assert.strictEqual(okED.sanitized.reply_status, 'Positive');"
+        "assert.strictEqual(sandbox.validateAgentCrmChanges('Scraped_Leads', { status: 'APPROVED', decline_reason: '' }).ok, true);"
+        "assert.strictEqual(sandbox.validateAgentCrmChanges('Applications_Tracker', { stage: 'Submitted', scholarship: 'DAAD' }).ok, true);"
+        "const pOk = sandbox.applyUniqueCodePatch('const x = 1;\\nconst y = 2;', 'const y = 2;', 'const y = 42;');"
+        "assert.strictEqual(pOk.ok, true);"
+        "assert(pOk.updatedContent.includes('const y = 42;'));"
+        "assert.strictEqual(sandbox.applyUniqueCodePatch('const x = 1;', 'missing_snippet_here', 'z').ok, false);"
+        "assert.strictEqual(sandbox.applyUniqueCodePatch('repeat_block\\nrepeat_block', 'repeat_block', 'z').ok, false);"
+        "assert.strictEqual(sandbox.applyUniqueCodePatch('const abc = 1;', 'abc = 1', 'z').ok, false);"
+        "console.log('P2-3 Node guardrails OK');"
+    )
+    res = subprocess.run([node_bin, "-e", eval_script, code_gs_path], capture_output=True, text=True, encoding="utf-8")
+    if res.returncode != 0:
+        return False, f"Code.gs guardrail tests failed: {res.stderr.strip()}"
+
+    return True, "validateAgentCodePath, validateAgentCrmChanges, applyUniqueCodePatch, PR branch isolation, and Level 1/2 UI parity passed."
+
+
 def run_all_contracts() -> bool:
     print("=" * 68)
-    print("  PhD Pipeline v3.8 - Offline Contract & Schema Parity Suite (9 Checks)")
+    print("  PhD Pipeline v3.8 - Offline Contract & Schema Parity Suite (10 Checks)")
     print("=" * 68)
 
     checks = [
@@ -573,6 +639,7 @@ def run_all_contracts() -> bool:
         ("7. GmailSync.gs Isolation & Schema Parity", check_gmail_sync_isolation),
         ("8. Proposal Bank, Claims Ledger & Pooled Bandit", check_proposal_bank_and_drafter),
         ("9. Grant Signals, Morning Brief & Reputation Guard", check_p2_2_grants_brief_and_reputation),
+        ("10. Level 0-2 Agentic Guardrails & PR Isolation", check_p2_3_agentic_guardrails),
     ]
 
     all_ok = True
@@ -588,7 +655,7 @@ def run_all_contracts() -> bool:
             all_ok = False
 
     print("\n" + "=" * 68)
-    print("  CONTRACT SUITE SUMMARY: " + ("9/9 PASSED" if all_ok else "FAILED"))
+    print("  CONTRACT SUITE SUMMARY: " + ("10/10 PASSED" if all_ok else "FAILED"))
     print("=" * 68)
     return all_ok
 
