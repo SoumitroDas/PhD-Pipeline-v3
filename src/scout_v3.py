@@ -1182,6 +1182,150 @@ Return JSON in this exact structure:
 
         return stats
 
+    @staticmethod
+    def _extract_coauthor_pivots_from_works(
+        works: List[Dict[str, Any]],
+        declining_pi_name: str,
+        existing_names: Optional[set] = None,
+        max_pivots: int = 5,
+    ) -> List[Dict[str, Any]]:
+        """Aggregates active (2023+) math/biomathematics co-authors excluding declining PI & existing CRM PIs."""
+        def _norm_alpha(s: str) -> str:
+            return re.sub(r"[^a-z]", "", str(s or "").lower())
+
+        def _name_sig(s: str) -> Tuple[str, str]:
+            clean = re.sub(r"^(?:dr\.?|prof\.?|professor)\s+", "", str(s or "").strip(), flags=re.I)
+            toks = [_norm_alpha(t) for t in clean.split() if _norm_alpha(t)]
+            if not toks:
+                return ("", "")
+            return (toks[-1], toks[0][0])
+
+        dec_norm = _norm_alpha(re.sub(r"^(?:dr\.?|prof\.?|professor)\s+", "", str(declining_pi_name or ""), flags=re.I))
+        dec_sig = _name_sig(declining_pi_name)
+        norm_existing = {_norm_alpha(n) for n in (existing_names or set()) if _norm_alpha(n)}
+
+        agg: Dict[str, Dict[str, Any]] = {}
+        for w in (works or []):
+            if not isinstance(w, dict):
+                continue
+            pub_year = 0
+            try:
+                pub_year = int(w.get("publication_year") or str(w.get("publication_date") or "")[:4] or 0)
+            except ValueError:
+                pub_year = 0
+            if pub_year < 2023:
+                continue
+
+            title = sanitize_input(w.get("title", ""), max_len=200)
+            if not title:
+                continue
+            abstract = AcademicVerifier._reconstruct_abstract(w.get("abstract_inverted_index")) or str(w.get("abstract") or "")
+            passed, _ = passes_hard_negative_filter(title, abstract)
+            if not passed:
+                continue
+
+            doi = sanitize_input(w.get("doi") or w.get("id") or "", max_len=200)
+            for auth in (w.get("authorships") or []):
+                if not isinstance(auth, dict):
+                    continue
+                a_obj = auth.get("author") or {}
+                co_name = sanitize_input(a_obj.get("display_name", ""), max_len=80)
+                if not co_name or co_name.lower() in {"unknown", "n/a"}:
+                    continue
+
+                co_norm = _norm_alpha(co_name)
+                co_sig = _name_sig(co_name)
+                if not co_norm or co_norm == dec_norm or (dec_sig[0] and co_sig == dec_sig):
+                    continue
+                if co_norm in norm_existing:
+                    continue
+
+                oa_id = sanitize_input(a_obj.get("id", ""), max_len=150)
+                orcid = sanitize_input(str(a_obj.get("orcid") or "").replace("https://orcid.org/", ""), max_len=80)
+                insts = auth.get("institutions") or []
+                inst_name = sanitize_input(insts[0].get("display_name", "") if insts else "", max_len=120)
+                country = sanitize_input(insts[0].get("country_code", "") if insts else "", max_len=12)
+
+                key = oa_id or co_norm
+                cur = agg.get(key)
+                if cur is None:
+                    agg[key] = {
+                        "name": co_name,
+                        "openalex_id": oa_id,
+                        "orcid": orcid,
+                        "institution": inst_name,
+                        "country": country,
+                        "shared_papers_count": 1,
+                        "latest_year": pub_year,
+                        "joint_paper_title": title,
+                        "joint_paper_doi": doi,
+                    }
+                else:
+                    cur["shared_papers_count"] += 1
+                    if pub_year >= cur["latest_year"]:
+                        cur["latest_year"] = pub_year
+                        cur["joint_paper_title"] = title
+                        if doi:
+                            cur["joint_paper_doi"] = doi
+                    if not cur["institution"] and inst_name:
+                        cur["institution"] = inst_name
+                    if not cur["country"] and country:
+                        cur["country"] = country
+                    if not cur["orcid"] and orcid:
+                        cur["orcid"] = orcid
+
+        ranked = sorted(agg.values(), key=lambda x: (x["shared_papers_count"], x["latest_year"]), reverse=True)
+        return ranked[:max(1, int(max_pivots or 5))]
+
+    def find_coauthor_pivots(self, pi_name: str, institution: str = "", max_pivots: int = 5) -> List[Dict[str, Any]]:
+        """Queries OpenAlex for active 2023+ co-authors of pi_name and ranks mathematical pivot leads."""
+        clean_name = sanitize_input(pi_name, max_len=100)
+        if not clean_name:
+            return []
+
+        search_q = f"{clean_name} {institution}".strip()
+        aid = ""
+        try:
+            resp = requests.get(
+                f"{ScoutVerifier.OPENALEX_BASE}/authors?search={urllib.parse.quote(search_q)}&per-page=5",
+                headers=ScoutVerifier.HEADERS,
+                timeout=10,
+            )
+            if resp.status_code == 200:
+                cands = resp.json().get("results", []) or []
+                if cands:
+                    aid = cands[0].get("id", "")
+        except Exception as e:
+            print(f"[WARN] Co-author pivot author lookup failed: {e}")
+
+        if not aid:
+            return []
+
+        aid_short = aid.split("/")[-1]
+        works = []
+        try:
+            w_resp = requests.get(
+                f"{ScoutVerifier.OPENALEX_BASE}/works?filter=author.id:{aid_short},publication_year:>2022&per-page=15&sort=publication_date:desc",
+                headers=ScoutVerifier.HEADERS,
+                timeout=10,
+            )
+            if w_resp.status_code == 200:
+                works = w_resp.json().get("results", []) or []
+        except Exception as e:
+            print(f"[WARN] Co-author pivot works fetch failed: {e}")
+            return []
+
+        existing_names = set()
+        if not self.dry_run and self.ws:
+            existing_names, _, _ = self._load_existing_keys()
+
+        return self._extract_coauthor_pivots_from_works(
+            works,
+            declining_pi_name=clean_name,
+            existing_names=existing_names,
+            max_pivots=max_pivots,
+        )
+
     # --------------------------------------------------------------------------
     # RUN PIPELINE
     # --------------------------------------------------------------------------
@@ -1435,6 +1579,7 @@ if __name__ == "__main__":
     parser.add_argument("--department", type=str, default="")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--max-results", type=int, default=15)
+    parser.add_argument("--pivot-for", type=str, default="", help="Discover active 2023+ OpenAlex co-author pivots for a declining PI")
     args = parser.parse_args()
 
     scout = ScoutV3Guarded(
@@ -1445,4 +1590,8 @@ if __name__ == "__main__":
         department=args.department,
         max_results=args.max_results
     )
-    scout.run()
+    if args.pivot_for:
+        pivots = scout.find_coauthor_pivots(args.pivot_for, institution=args.university)
+        print(json.dumps(pivots, indent=2))
+    else:
+        scout.run()

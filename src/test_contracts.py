@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PhD Pipeline v3.8 - Offline Contract & Schema Parity Test Suite (10 Checks)
+PhD Pipeline v3.8 - Offline Contract & Schema Parity Test Suite (11 Checks)
 Runs purely offline (zero network or Google API calls required).
 """
 
@@ -624,9 +624,106 @@ def check_p2_3_agentic_guardrails() -> Tuple[bool, str]:
     return True, "validateAgentCodePath, validateAgentCrmChanges, applyUniqueCodePatch, PR branch isolation, and Level 1/2 UI parity passed."
 
 
+def check_p3_1_pivots_and_interview_sim() -> Tuple[bool, str]:
+    from scout_v3 import ScoutV3Guarded
+
+    works = [
+        {
+            "publication_year": 2021,
+            "title": "Old SEIR paper",
+            "doi": "https://doi.org/10.1000/old",
+            "abstract_inverted_index": {"Compartmental": [0], "SEIR": [1]},
+            "authorships": [{"author": {"display_name": "Too Old Collaborator", "id": "https://openalex.org/A1"}}],
+        },
+        {
+            "publication_year": 2025,
+            "title": "Surgical resection and nursing cohort survey",
+            "doi": "https://doi.org/10.1000/clinical",
+            "abstract_inverted_index": {"Postoperative": [0], "patient": [1], "outcomes": [2]},
+            "authorships": [{"author": {"display_name": "Clinical Surgeon", "id": "https://openalex.org/A2"}}],
+        },
+        {
+            "publication_year": 2024,
+            "title": "Compartmental SEIR model with Caputo fractional derivative",
+            "doi": "https://doi.org/10.1000/math1",
+            "abstract_inverted_index": {"Compartmental": [0], "SEIR": [1], "differential": [2], "equation": [3]},
+            "authorships": [
+                {"author": {"display_name": "Prof. Declining PI", "id": "https://openalex.org/A0"}},
+                {"author": {"display_name": "Existing CRM Prof", "id": "https://openalex.org/A3"}},
+                {"author": {"display_name": "Dr. Elena Pivot", "id": "https://openalex.org/A10", "orcid": "https://orcid.org/0000-0001-2345-6789"}, "institutions": [{"display_name": "University of Waterloo", "country_code": "CA"}]},
+                {"author": {"display_name": "Dr. Marco Single", "id": "https://openalex.org/A11"}, "institutions": [{"display_name": "ETH Zurich", "country_code": "CH"}]},
+            ],
+        },
+        {
+            "publication_year": 2025,
+            "title": "Parameter estimation and identifiability in vector-borne epidemic ODEs",
+            "doi": "https://doi.org/10.1000/math2",
+            "abstract_inverted_index": {"Parameter": [0], "estimation": [1], "identifiability": [2], "ODEs": [3]},
+            "authorships": [
+                {"author": {"display_name": "D. PI", "id": "https://openalex.org/A0"}},
+                {"author": {"display_name": "Dr. Elena Pivot", "id": "https://openalex.org/A10"}, "institutions": [{"display_name": "University of Waterloo", "country_code": "CA"}]},
+            ],
+        },
+    ]
+
+    py_pivots = ScoutV3Guarded._extract_coauthor_pivots_from_works(
+        works,
+        declining_pi_name="Declining PI",
+        existing_names={"Existing CRM Prof"},
+        max_pivots=5,
+    )
+    py_names = [p["name"] for p in py_pivots]
+    assert py_names == ["Dr. Elena Pivot", "Dr. Marco Single"], f"Unexpected Python pivots: {py_pivots}"
+    assert py_pivots[0]["shared_papers_count"] == 2 and py_pivots[0]["latest_year"] == 2025
+
+    code_gs_path = os.path.join(REPO_ROOT, "Code.gs")
+    code_text = open(code_gs_path, "r", encoding="utf-8").read()
+    html_text = open(os.path.join(REPO_ROOT, "docs", "index.html"), "r", encoding="utf-8").read()
+
+    for act in ("find_coauthor_pivots", "add_coauthor_pivot_lead", "build_interview_dossier", "mock_interview_turn"):
+        assert act in code_text and act in html_text, f"Missing action {act}"
+
+    node_bin = shutil.which("node")
+    if not node_bin:
+        return False, "Node.js is required for P3-1 offline tests"
+
+    scripts = re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", html_text, re.S | re.I)
+    for idx, s in enumerate(scripts):
+        if not s.strip():
+            continue
+        chk = subprocess.run([node_bin, "--check"], input=s, capture_output=True, text=True, encoding="utf-8")
+        if chk.returncode != 0:
+            return False, f"docs/index.html script[{idx}] failed node --check: {chk.stderr.strip()}"
+
+    works_json = json.dumps(works)
+    eval_script = (
+        "const fs = require('fs'); const vm = require('vm'); const assert = require('assert');"
+        "const code = fs.readFileSync(process.argv[1], 'utf8');"
+        "const sandbox = { PropertiesService: { getScriptProperties: () => ({ getProperty: () => '' }) } };"
+        "vm.runInNewContext(code, sandbox);"
+        "assert.strictEqual(sandbox.reconstructOpenAlexAbstract({ Compartmental: [0], SEIR: [1], model: [2] }), 'Compartmental SEIR model');"
+        "assert.strictEqual(sandbox.reconstructOpenAlexAbstract(null), '');"
+        f"const works = {works_json};"
+        "const existing = new Set(['Existing CRM Prof']);"
+        "const jsPivots = sandbox.extractCoauthorPivotsFromWorks(works, 'Declining PI', existing, 5);"
+        "assert.strictEqual(jsPivots.length, 2);"
+        "assert.strictEqual(jsPivots[0].name, 'Dr. Elena Pivot');"
+        "assert.strictEqual(jsPivots[0].shared_papers_count, 2);"
+        "assert(jsPivots[0].profile_url.includes('0000-0001-2345-6789'));"
+        "const ref = sandbox.buildPoliteReferralReply('Prof. Alice Smith', 'Oxford | Math');"
+        "assert(ref.subject && ref.body.includes('Dear Professor Smith') && ref.body.includes('Fall 2027') && !/endorse/i.test(ref.body));"
+        "console.log('P3-1 Node checks OK');"
+    )
+    res = subprocess.run([node_bin, "-e", eval_script, code_gs_path], capture_output=True, text=True, encoding="utf-8")
+    if res.returncode != 0:
+        return False, f"Code.gs P3-1 checks failed: {res.stderr.strip()}"
+
+    return True, "Co-author pivot filtering/ranking, polite referral generator, OpenAlex reconstructor, and Interview Sim parity passed."
+
+
 def run_all_contracts() -> bool:
     print("=" * 68)
-    print("  PhD Pipeline v3.8 - Offline Contract & Schema Parity Suite (10 Checks)")
+    print("  PhD Pipeline v3.8 - Offline Contract & Schema Parity Suite (11 Checks)")
     print("=" * 68)
 
     checks = [
@@ -640,6 +737,7 @@ def run_all_contracts() -> bool:
         ("8. Proposal Bank, Claims Ledger & Pooled Bandit", check_proposal_bank_and_drafter),
         ("9. Grant Signals, Morning Brief & Reputation Guard", check_p2_2_grants_brief_and_reputation),
         ("10. Level 0-2 Agentic Guardrails & PR Isolation", check_p2_3_agentic_guardrails),
+        ("11. Co-Author Pivots & Interview Defense Sim", check_p3_1_pivots_and_interview_sim),
     ]
 
     all_ok = True
@@ -655,7 +753,7 @@ def run_all_contracts() -> bool:
             all_ok = False
 
     print("\n" + "=" * 68)
-    print("  CONTRACT SUITE SUMMARY: " + ("10/10 PASSED" if all_ok else "FAILED"))
+    print("  CONTRACT SUITE SUMMARY: " + ("11/11 PASSED" if all_ok else "FAILED"))
     print("=" * 68)
     return all_ok
 

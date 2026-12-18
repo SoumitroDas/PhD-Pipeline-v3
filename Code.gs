@@ -879,6 +879,230 @@ function isoDateDiffDays(targetIso, baseIso) {
   return Math.round((tMs - bMs) / 86400000);
 }
 
+// =========================================================================
+// P3-1: CO-AUTHOR PIVOT PATHFINDER, REFERRAL REPLY & INTERVIEW SIM HELPERS
+// =========================================================================
+function reconstructOpenAlexAbstract(invertedIndex) {
+  if (!invertedIndex || typeof invertedIndex !== "object" || Array.isArray(invertedIndex)) {
+    return "";
+  }
+  const tokens = [];
+  for (const word in invertedIndex) {
+    const positions = invertedIndex[word];
+    if (!Array.isArray(positions)) continue;
+    for (let i = 0; i < positions.length; i++) {
+      const pos = Number(positions[i]);
+      if (!isNaN(pos) && pos >= 0) {
+        tokens[pos] = word;
+      }
+    }
+  }
+  return tokens.filter(function(t) { return Boolean(t); }).join(" ").replace(/\s+/g, " ").trim();
+}
+
+function extractCoauthorPivotsFromWorks(works, decliningPiName, existingNamesSet, maxPivots) {
+  const normAlpha = function(s) {
+    return String(s || "").toLowerCase().replace(/[^a-z]/g, "");
+  };
+  const nameSig = function(s) {
+    const clean = String(s || "").trim().replace(/^(?:dr\.?|prof\.?|professor)\s+/i, "");
+    const toks = clean.split(/\s+/).map(function(t) { return normAlpha(t); }).filter(Boolean);
+    if (toks.length === 0) return { last: "", firstInit: "" };
+    return { last: toks[toks.length - 1], firstInit: toks[0].charAt(0) };
+  };
+
+  const decClean = String(decliningPiName || "").replace(/^(?:dr\.?|prof\.?|professor)\s+/i, "");
+  const decAlpha = normAlpha(decClean);
+  const decSig = nameSig(decliningPiName);
+
+  const existingLookup = {};
+  if (existingNamesSet && typeof existingNamesSet.forEach === "function" && !Array.isArray(existingNamesSet)) {
+    existingNamesSet.forEach(function(v) { const n = normAlpha(v); if (n) existingLookup[n] = true; });
+  } else if (Array.isArray(existingNamesSet)) {
+    for (let i = 0; i < existingNamesSet.length; i++) {
+      const n = normAlpha(existingNamesSet[i]);
+      if (n) existingLookup[n] = true;
+    }
+  } else if (existingNamesSet && typeof existingNamesSet === "object") {
+    for (const k in existingNamesSet) {
+      if (existingNamesSet[k]) {
+        const n = normAlpha(k);
+        if (n) existingLookup[n] = true;
+      }
+    }
+  }
+
+  const negRe = /\b(?:tumor[- ]stroma ratio|histopatholog\w*|immunohistochem\w*|western blot\w*|biops\w*|nursing|surg(?:ery|ical|eon)|randomized controlled trial|retrospective cohort|genomic sequencing|rna[- ]seq)\b/i;
+  const mathPosList = [
+    /\bdifferential equation\w*\b/i, /\bcompartmental\b/i, /\bbifurcation\b/i,
+    /\bparameter estimation\b/i, /\bdynamical system\w*\b/i, /\bmathematical model\w*\b/i,
+    /\bodes?\b/i, /\bpdes?\b/i, /\bpinns?\b/i, /\bidentifiability\b/i,
+    /\bcaputo\b/i, /\bfractional\b/i, /\bseir\b/i, /\bepidemic\b/i, /\bbiomathematics\b/i,
+    /\bpredator[- ]prey\b/i, /\boptimal control\b/i, /\breproduction number\b/i
+  ];
+
+  const agg = {};
+  const list = Array.isArray(works) ? works : [];
+  for (let i = 0; i < list.length; i++) {
+    const w = list[i];
+    if (!w || typeof w !== "object") continue;
+    const pubYear = parseInt(w.publication_year || String(w.publication_date || "").slice(0, 4), 10) || 0;
+    if (pubYear < 2023) continue;
+
+    const title = String(w.title || "").trim().slice(0, 200);
+    if (!title) continue;
+    const abs = reconstructOpenAlexAbstract(w.abstract_inverted_index) || String(w.abstract || "");
+    const combined = (title + " " + abs).toLowerCase();
+    let mathHits = 0;
+    for (let p = 0; p < mathPosList.length; p++) {
+      if (mathPosList[p].test(combined)) mathHits++;
+    }
+    if (negRe.test(combined) && mathHits < 2) continue;
+
+    const doi = String(w.doi || w.id || "").trim().slice(0, 200);
+    const authorships = Array.isArray(w.authorships) ? w.authorships : [];
+    for (let a = 0; a < authorships.length; a++) {
+      const auth = authorships[a];
+      if (!auth || typeof auth !== "object") continue;
+      const aObj = auth.author || {};
+      const coName = String(aObj.display_name || "").trim().slice(0, 80);
+      if (!coName || /^(?:unknown|n\/a)$/i.test(coName)) continue;
+
+      const coAlpha = normAlpha(coName);
+      const coSig = nameSig(coName);
+      if (!coAlpha || coAlpha === decAlpha || (decSig.last && coSig.last === decSig.last && coSig.firstInit === decSig.firstInit)) {
+        continue;
+      }
+      if (existingLookup[coAlpha]) continue;
+
+      const oaId = String(aObj.id || "").trim();
+      const orcid = String(aObj.orcid || "").replace("https://orcid.org/", "").trim();
+      const insts = Array.isArray(auth.institutions) ? auth.institutions : [];
+      const instName = (insts[0] && insts[0].display_name) ? String(insts[0].display_name).trim() : "";
+      const country = (insts[0] && insts[0].country_code) ? String(insts[0].country_code).trim() : "";
+      const profileUrl = orcid ? ("https://orcid.org/" + orcid) : oaId;
+
+      const key = oaId || coAlpha;
+      if (!agg[key]) {
+        agg[key] = {
+          name: coName,
+          openalex_id: oaId,
+          orcid: orcid,
+          institution: instName,
+          country: country,
+          shared_papers_count: 1,
+          latest_year: pubYear,
+          joint_paper_title: title,
+          joint_paper_doi: doi,
+          profile_url: profileUrl
+        };
+      } else {
+        agg[key].shared_papers_count++;
+        if (pubYear >= agg[key].latest_year) {
+          agg[key].latest_year = pubYear;
+          agg[key].joint_paper_title = title;
+          if (doi) agg[key].joint_paper_doi = doi;
+        }
+        if (!agg[key].institution && instName) agg[key].institution = instName;
+        if (!agg[key].country && country) agg[key].country = country;
+        if (!agg[key].orcid && orcid) {
+          agg[key].orcid = orcid;
+          agg[key].profile_url = "https://orcid.org/" + orcid;
+        }
+      }
+    }
+  }
+
+  const results = Object.keys(agg).map(function(k) { return agg[k]; });
+  results.sort(function(a, b) {
+    if (b.shared_papers_count !== a.shared_papers_count) {
+      return b.shared_papers_count - a.shared_papers_count;
+    }
+    return b.latest_year - a.latest_year;
+  });
+  return results.slice(0, Math.max(1, Number(maxPivots || 5)));
+}
+
+function buildPoliteReferralReply(piName, institution) {
+  const cleanPi = String(piName || "Professor").trim();
+  const toks = cleanPi.replace(/^(?:dr\.?|prof\.?|professor)\s+/i, "").trim().split(/\s+/);
+  const lastName = toks.length > 0 ? toks[toks.length - 1] : "Professor";
+  const instClean = String(institution || "your department").split("|")[0].trim() || "your department";
+
+  return {
+    subject: "Re: Thank you — PhD supervision inquiry (" + instClean + ")",
+    body: [
+      "Dear Professor " + lastName + ",",
+      "",
+      "Thank you very much for taking the time to reply and update me regarding your group's current supervision capacity at " + instClean + ".",
+      "I genuinely appreciate your transparency, and if you happen to know a colleague or collaborator working in compartmental modeling, identifiability, or PINNs who may be recruiting doctoral students for Fall 2027, I would be grateful for any brief pointer.",
+      "Wishing you and your group every success in the coming year.",
+      "",
+      "Warm regards,",
+      "Soumitro Kumar Das (Shuvro)"
+    ].join("\n")
+  };
+}
+
+function fetchOpenAlexAuthorAndWorks_(piName, institution, maxWorks) {
+  const headers = { "User-Agent": "PhDPipeline/3.8 (mailto:dassoumitrokumar@gmail.com)" };
+  const cleanName = String(piName || "").trim();
+  const cleanInst = String(institution || "").split("|")[0].trim();
+  const q = cleanInst ? (cleanName + " " + cleanInst) : cleanName;
+
+  const aRes = UrlFetchApp.fetch(
+    "https://api.openalex.org/authors?search=" + encodeURIComponent(q) + "&per-page=5",
+    { headers: headers, muteHttpExceptions: true }
+  );
+  let authorObj = null;
+  if (aRes.getResponseCode() === 200) {
+    const cands = (JSON.parse(aRes.getContentText() || "{}").results) || [];
+    if (cands.length > 0) authorObj = cands[0];
+  }
+  if (!authorObj && cleanInst) {
+    const aRes2 = UrlFetchApp.fetch(
+      "https://api.openalex.org/authors?search=" + encodeURIComponent(cleanName) + "&per-page=5",
+      { headers: headers, muteHttpExceptions: true }
+    );
+    if (aRes2.getResponseCode() === 200) {
+      const cands2 = (JSON.parse(aRes2.getContentText() || "{}").results) || [];
+      if (cands2.length > 0) authorObj = cands2[0];
+    }
+  }
+  if (!authorObj || !authorObj.id) {
+    return { author: null, works: [] };
+  }
+
+  const aidShort = String(authorObj.id).split("/").pop();
+  const lim = Math.min(20, Math.max(1, Number(maxWorks || 15)));
+  const wUrl = "https://api.openalex.org/works?filter=author.id:" + encodeURIComponent(aidShort) +
+               ",publication_year:>2022&per-page=" + lim + "&sort=publication_date:desc";
+  const wRes = UrlFetchApp.fetch(wUrl, { headers: headers, muteHttpExceptions: true });
+  const works = (wRes.getResponseCode() === 200)
+    ? ((JSON.parse(wRes.getContentText() || "{}").results) || [])
+    : [];
+  return { author: authorObj, works: works };
+}
+
+function collectExistingPiNames_(ss) {
+  const existing = {};
+  const tabs = ["Scraped_Leads", "Email_Drafts", "Archive_History"];
+  for (let t = 0; t < tabs.length; t++) {
+    const sheet = getSheetCaseInsensitive(ss, tabs[t]);
+    if (!sheet || sheet.getLastRow() <= 1) continue;
+    const lc = Math.max(sheet.getLastColumn(), 2);
+    const hdr = sheet.getRange(1, 1, 1, lc).getValues()[0];
+    const cm = buildColMap(hdr, tabs[t]);
+    const piIdx = typeof cm.pi_name === "number" ? cm.pi_name : 1;
+    const rows = getSheetDataRows(sheet);
+    for (let r = 0; r < rows.length; r++) {
+      const nm = String(rows[r][piIdx] || "").toLowerCase().replace(/[^a-z]/g, "");
+      if (nm) existing[nm] = true;
+    }
+  }
+  return existing;
+}
+
 /**
  * Computes Action Priority (P1-P4) and explainable reason chips independently of Fit Score.
  */
@@ -2884,6 +3108,281 @@ function doPost(e) {
         pr_url: prJson.html_url,
         pr_number: prJson.number,
         branch: newBranch
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 24. ACTION: find_coauthor_pivots (Finds active 2023-2026 OpenAlex co-authors for declined PIs)
+    if (data.action === "find_coauthor_pivots") {
+      const piName = String(data.pi_name || "").trim();
+      if (!piName) throw new Error("Missing pi_name");
+      const inst = String(data.institution || data.inst || "").trim();
+      const maxPivots = Math.min(8, Math.max(1, parseInt(data.max_pivots || 5, 10) || 5));
+
+      const oa = fetchOpenAlexAuthorAndWorks_(piName, inst, 15);
+      const existingNames = collectExistingPiNames_(ss);
+      const pivots = extractCoauthorPivotsFromWorks(oa.works, piName, existingNames, maxPivots);
+
+      // Enrich top co-author candidates with OpenAlex author works_count / cited_by_count / first_pub_year proxy
+      const headers = { "User-Agent": "PhDPipeline/3.8 (mailto:dassoumitrokumar@gmail.com)" };
+      for (let i = 0; i < pivots.length; i++) {
+        const aid = pivots[i].openalex_id;
+        if (!aid) continue;
+        try {
+          const aidShort = String(aid).split("/").pop();
+          const aRes = UrlFetchApp.fetch("https://api.openalex.org/authors/" + encodeURIComponent(aidShort), {
+            headers: headers,
+            muteHttpExceptions: true
+          });
+          if (aRes.getResponseCode() === 200) {
+            const aJson = JSON.parse(aRes.getContentText() || "{}");
+            pivots[i].works_count = Number(aJson.works_count || 0);
+            pivots[i].cited_by_count = Number(aJson.cited_by_count || 0);
+            const cby = Array.isArray(aJson.counts_by_year) ? aJson.counts_by_year : [];
+            const years = cby.filter(function(c) { return c && c.works_count > 0 && c.year; }).map(function(c) { return Number(c.year); });
+            if (years.length > 0) {
+              pivots[i].first_pub_year = Math.min.apply(null, years);
+            }
+          }
+        } catch (e) {}
+      }
+
+      return ContentService.createTextOutput(JSON.stringify({
+        ok: true,
+        pivots: pivots,
+        referral_email: buildPoliteReferralReply(piName, inst)
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 25. ACTION: add_coauthor_pivot_lead (Appends canonical 15-col Scraped_Leads row without claiming endorsement)
+    if (data.action === "add_coauthor_pivot_lead") {
+      const piName = String(data.pi_name || data.name || "").trim();
+      if (!piName) throw new Error("Missing pi_name");
+
+      const existing = collectExistingPiNames_(ss);
+      const normPi = piName.toLowerCase().replace(/[^a-z]/g, "");
+      if (normPi && existing[normPi]) {
+        throw new Error("Duplicate lead: " + piName + " is already present in Scraped_Leads, Email_Drafts, or Archive_History.");
+      }
+
+      const tab1 = getSheetCaseInsensitive(ss, "Scraped_Leads") || ss.insertSheet("Scraped_Leads");
+      ensureTabSchemaColumns(tab1, "Scraped_Leads");
+      const lastCol = Math.max(tab1.getLastColumn(), 15);
+      const headerRow = tab1.getRange(1, 1, 1, lastCol).getValues()[0];
+      const colMap = buildColMap(headerRow, "Scraped_Leads");
+
+      const declPi = String(data.declining_pi || "previous contact").trim();
+      const jointTitle = String(data.joint_paper_title || "Recent joint modeling publication").trim();
+      const jointDoi = String(data.joint_paper_doi || "").trim();
+      const profileUrl = String(data.profile_url || "").trim();
+      const inst = String(data.institution || "Academic Research Institution").trim();
+      const dept = String(data.department || "Applied Mathematics / Biomathematics").trim();
+
+      const rowVals = new Array(Math.max(lastCol, 15)).fill("");
+      const fields = {
+        date_found: todayDhaka,
+        pi_name: piName,
+        institution: inst,
+        department: dept,
+        opportunity_title: "[Co-Author Pivot] Joint work with " + declPi + ": " + jointTitle.slice(0, 120),
+        posting_link: jointDoi || profileUrl,
+        paper_1: jointDoi ? (jointTitle + " (" + jointDoi + ")") : jointTitle,
+        paper_2: "None indexed",
+        fit_score: "7/10",
+        deadline: "Rolling",
+        status: "PENDING",
+        email: "",
+        profile_url: profileUrl,
+        decline_reason: "",
+        identity_confidence: "ID-LINKED"
+      };
+      for (const k in fields) {
+        if (typeof colMap[k] === "number" && colMap[k] >= 0) {
+          rowVals[colMap[k]] = fields[k];
+        }
+      }
+
+      tab1.appendRow(rowVals);
+      const newRowNum = tab1.getLastRow();
+      appendAuditLogEntry(ss, "user", "add_coauthor_pivot_lead", tab1.getName(), newRowNum, {}, rowVals);
+
+      return ContentService.createTextOutput(JSON.stringify({
+        ok: true,
+        row: newRowNum,
+        pi_name: piName
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 26. ACTION: build_interview_dossier (Grounded OpenAlex 5-paper briefing + Gemini 5-question generator)
+    if (data.action === "build_interview_dossier") {
+      const piName = String(data.pi_name || "").trim();
+      if (!piName) throw new Error("Missing pi_name");
+      const inst = String(data.institution || data.inst || "").trim();
+      const crmNotes = String(data.crm_notes || data.notes || "").trim();
+      const pitchBody = String(data.pitch_body || "").trim();
+
+      const apiKey = (PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY") || "").trim();
+      if (!apiKey) throw new Error("GEMINI_API_KEY is missing in Script Properties");
+
+      const oa = fetchOpenAlexAuthorAndWorks_(piName, inst, 5);
+      const rawPapers = (oa.works || []).slice(0, 5).map(function(w) {
+        const abs = reconstructOpenAlexAbstract(w.abstract_inverted_index);
+        return {
+          title: String(w.title || "Untitled Work").trim(),
+          year: Number(w.publication_year || 0) || "",
+          doi: String(w.doi || w.id || "").trim(),
+          abstract_available: Boolean(abs),
+          abstract_text: abs ? abs.slice(0, 1200) : "Abstract unavailable — verify via DOI"
+        };
+      });
+
+      const sysInstr = [
+        "You are a PhD interview defense strategist preparing Soumitro Kumar Das (Shuvro).",
+        "STRICT GROUNDING RULE: Only summarize methods explicitly present in the provided OpenAlex paper abstracts.",
+        "If abstract_available is false, set method_summary to 'Abstract unavailable — verify via DOI' and DO NOT invent equations or results.",
+        "Output ONLY valid JSON matching the requested schema."
+      ].join(" ");
+
+      const prompt = [
+        "Build a grounded PhD pre-interview dossier for " + piName + " (" + inst + ").",
+        "",
+        "Soumitro Verified Credentials:",
+        "- M.Sc. Applied Mathematics, University of Rajshahi.",
+        "- Q1 primary author: 'Role of Carrying Capacity in Dengue Control: A Mathematical Model on Waste Management and Public Awareness' (DOI: 10.1080/25765299.2026.2651569).",
+        "- Core methods: Compartmental ODE/SEIR modeling, basic reproduction number sensitivity, structural/practical identifiability, Caputo fractional derivatives (Adams-Bashforth-Moulton, RK4, HPM), PINNs/Neural ODEs.",
+        "",
+        "CRM Correspondence Notes: " + (crmNotes ? crmNotes.slice(0, 1500) : "None"),
+        "Sent Pitch Summary: " + (pitchBody ? pitchBody.slice(0, 1000) : "None"),
+        "",
+        "Verified OpenAlex Papers (up to 5):",
+        JSON.stringify(rawPapers),
+        "",
+        "Return strict JSON:",
+        "{",
+        '  "pi_overview": "2-3 concise sentences on PI focus grounded in verified papers/CRM notes",',
+        '  "key_papers": [{"title": "...", "year": 2025, "doi": "...", "abstract_available": true, "method_summary": "..."}],',
+        '  "bridge_points": ["3 concrete ways Soumitro\'s Dengue carrying-capacity/identifiability/PINN/fractional work bridges to this PI"],',
+        '  "likely_questions": ["Question 1", "Question 2", "Question 3", "Question 4", "Question 5"],',
+        '  "watchouts": ["Potential interview risks, methodology gaps, or funding questions to clarify"]',
+        "}"
+      ].join("\n");
+
+      const gemRes = invokeBestAvailableGemini(apiKey, prompt, 0.2, sysInstr);
+      if (!gemRes.ok) throw new Error(gemRes.error || "Failed generating interview dossier");
+
+      let rawJson = String(gemRes.reply || "").replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+      let parsed = {};
+      try {
+        parsed = JSON.parse(rawJson);
+      } catch (e) {
+        const m = rawJson.match(/\{[\s\S]*\}/);
+        if (!m) throw new Error("Gemini returned non-JSON dossier output");
+        parsed = JSON.parse(m[0]);
+      }
+
+      const keyPapersOut = rawPapers.map(function(rp, idx) {
+        const llmPaper = (Array.isArray(parsed.key_papers) && parsed.key_papers[idx]) ? parsed.key_papers[idx] : {};
+        return {
+          title: rp.title,
+          year: rp.year,
+          doi: rp.doi,
+          abstract_available: rp.abstract_available,
+          method_summary: rp.abstract_available
+            ? String(llmPaper.method_summary || rp.abstract_text.slice(0, 240)).trim()
+            : "Abstract unavailable — verify via DOI"
+        };
+      });
+
+      const qs = Array.isArray(parsed.likely_questions) ? parsed.likely_questions.slice(0, 5) : [];
+      while (qs.length < 5) {
+        const defaults = [
+          "Walk through how carrying capacity enters the vector population equation in your Dengue model and how R0 responds to waste management.",
+          "How do you test structural versus practical identifiability when fitting vector-host ODEs to noisy single-season incidence data?",
+          "When combining Physics-Informed Neural Networks with compartmental ODEs, how do you weight data loss against physics residual loss?",
+          "What hereditary or memory phenomena motivate using a Caputo fractional derivative rather than a classical integer-order ODE?",
+          "Which open problem in our recent work would you propose tackling during your first PhD year?"
+        ];
+        qs.push(defaults[qs.length]);
+      }
+
+      const dossier = {
+        pi_overview: String(parsed.pi_overview || ("Active research group led by " + piName + " at " + inst + ".")).trim(),
+        key_papers: keyPapersOut,
+        bridge_points: Array.isArray(parsed.bridge_points) ? parsed.bridge_points : [],
+        likely_questions: qs,
+        watchouts: Array.isArray(parsed.watchouts) ? parsed.watchouts : []
+      };
+
+      return ContentService.createTextOutput(JSON.stringify({
+        ok: true,
+        dossier: dossier,
+        model: gemRes.model || ""
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 27. ACTION: mock_interview_turn (5-Question Mock Defense Evaluator)
+    if (data.action === "mock_interview_turn") {
+      const piName = String(data.pi_name || "Professor").trim();
+      const qIdx = Math.min(5, Math.max(1, parseInt(data.question_index || 1, 10) || 1));
+      const userAnswer = String(data.user_answer || "").trim();
+      if (!userAnswer) throw new Error("Missing user_answer");
+
+      const dossier = (data.dossier && typeof data.dossier === "object") ? data.dossier : {};
+      const history = Array.isArray(data.history) ? data.history : [];
+      const questions = Array.isArray(dossier.likely_questions) ? dossier.likely_questions : [];
+      const currentQ = String(questions[qIdx - 1] || ("Question " + qIdx));
+      const isFinal = qIdx >= 5;
+      const upcomingQ = !isFinal ? String(questions[qIdx] || ("Question " + (qIdx + 1))) : "";
+
+      const apiKey = (PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY") || "").trim();
+      if (!apiKey) throw new Error("GEMINI_API_KEY is missing in Script Properties");
+
+      const prompt = [
+        "You are acting as " + piName + " conducting a technical PhD interview defense with Soumitro Kumar Das.",
+        "Evaluate Soumitro's answer to Question " + qIdx + " of 5 strictly against his dossier and mathematical rigor.",
+        "Verified background: Q1 Dengue Carrying Capacity ODE (DOI: 10.1080/25765299.2026.2651569), Caputo fractional derivatives, practical/structural identifiability, PINNs.",
+        "",
+        "PI Dossier Overview: " + String(dossier.pi_overview || ""),
+        "Question " + qIdx + ": " + currentQ,
+        "Candidate Answer: " + userAnswer.slice(0, 3000),
+        "Prior Q&A History: " + JSON.stringify(history.slice(-4)),
+        "",
+        "Return strict JSON:",
+        "{",
+        '  "score_1_to_5": 4,',
+        '  "strong_point": "1 concise strength in the candidate answer",',
+        '  "improve_point": "1 concrete mathematical or communication sharpening tip",',
+        '  "next_question": "' + (isFinal ? "" : upcomingQ.replace(/"/g, "'")) + '",',
+        '  "is_complete": ' + (isFinal ? "true" : "false") + ',',
+        '  "final_summary": "' + (isFinal ? "Overall 2-3 sentence interview readiness assessment & top takeaway" : "") + '"',
+        "}"
+      ].join("\n");
+
+      const gemRes = invokeBestAvailableGemini(apiKey, prompt, 0.25);
+      if (!gemRes.ok) throw new Error(gemRes.error || "Mock interview evaluation failed");
+
+      let rawJson = String(gemRes.reply || "").replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+      let parsed = {};
+      try {
+        parsed = JSON.parse(rawJson);
+      } catch (e) {
+        const m = rawJson.match(/\{[\s\S]*\}/);
+        if (!m) throw new Error("Gemini returned non-JSON mock evaluation");
+        parsed = JSON.parse(m[0]);
+      }
+
+      const evaluation = {
+        score_1_to_5: Math.min(5, Math.max(1, parseInt(parsed.score_1_to_5 || 3, 10) || 3)),
+        strong_point: String(parsed.strong_point || "Clear motivation and mathematical framing.").trim(),
+        improve_point: String(parsed.improve_point || "Anchor your answer with specific equation assumptions or empirical metrics.").trim(),
+        next_question: isFinal ? "" : String(parsed.next_question || upcomingQ).trim(),
+        is_complete: isFinal,
+        final_summary: isFinal ? String(parsed.final_summary || "Strong foundational readiness across all 5 defense questions.").trim() : ""
+      };
+
+      return ContentService.createTextOutput(JSON.stringify({
+        ok: true,
+        evaluation: evaluation,
+        model: gemRes.model || ""
       })).setMimeType(ContentService.MimeType.JSON);
     }
 

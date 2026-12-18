@@ -1,4 +1,4 @@
-const CACHE = 'phd-command-v3-cache-v26';
+const CACHE = 'phd-command-v3-cache-v27';
 const SHELL = ['./', './index.html', './manifest.json'];
 const CDN = [
   'https://cdn.tailwindcss.com',
