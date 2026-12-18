@@ -50,6 +50,7 @@ from cloud_shared_core import (
     CloudModelRouter,
     GoogleWorkspaceClient,
     AcademicVerifier,
+    HeaderMap,
     log_daemon_run
 )
 
@@ -379,6 +380,7 @@ class ScoutV3Guarded:
 
         self.llm = CloudModelRouter()
         self.ws = None
+        self._scraped_rows_cache: List[List[Any]] = []
         if not dry_run:
             try:
                 self.ws = GoogleWorkspaceClient()
@@ -399,6 +401,8 @@ class ScoutV3Guarded:
                 rows = self.ws.get_all_rows(tab)
             except Exception:
                 continue
+            if tab == "Scraped_Leads" and rows:
+                self._scraped_rows_cache = rows
             if not rows or len(rows) <= 1:
                 continue
 
@@ -981,6 +985,203 @@ Return JSON in this exact structure:
             return False, ", ".join(failures)
         return True, "Passed"
 
+    @staticmethod
+    def _parse_active_grant_records(
+        records: List[Dict[str, Any]],
+        min_end_date: str = "2027-09-01",
+        institution: str = "",
+    ) -> Optional[Dict[str, str]]:
+        """
+        Validates institution overlap and ensures award end_date >= min_end_date.
+        Supports normalized dicts as well as raw NSF, NIH RePORTER, and UKRI GtR schemas.
+        """
+        if not isinstance(records, list) or not records:
+            return None
+
+        stop_words = {"university", "of", "the", "for", "and", "at", "in", "institute", "technology", "college", "school"}
+
+        def _norm_tokens(text: str) -> set:
+            return set(re.findall(r"\b[a-z0-9]{3,}\b", str(text or "").lower())) - stop_words
+
+        def _norm_date(raw: Any) -> str:
+            if raw is None or raw == "":
+                return ""
+            if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+                try:
+                    ts = raw / 1000.0 if raw > 1e11 else float(raw)
+                    return datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc).date().isoformat()
+                except Exception:
+                    return ""
+            s = str(raw).strip()
+            if re.match(r"^\d{4}-\d{2}-\d{2}", s):
+                return s[:10]
+            m_us = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4})$", s)
+            if m_us:
+                mm, dd, yyyy = int(m_us.group(1)), int(m_us.group(2)), int(m_us.group(3))
+                try:
+                    return datetime.date(yyyy, mm, dd).isoformat()
+                except ValueError:
+                    return ""
+            return ""
+
+        best: Optional[Dict[str, str]] = None
+        for rec in records:
+            if not isinstance(rec, dict):
+                continue
+
+            agency = str(rec.get("agency") or "").strip()
+            award_id = str(rec.get("award_id") or rec.get("id") or rec.get("project_num") or rec.get("grantReference") or "").strip()
+            title = str(rec.get("title") or rec.get("project_title") or "").strip()
+
+            org_obj = rec.get("organization") if isinstance(rec.get("organization"), dict) else {}
+            lead_org = rec.get("leadResearchOrganisation") if isinstance(rec.get("leadResearchOrganisation"), dict) else {}
+            awardee = str(
+                rec.get("awardee")
+                or rec.get("awardeeName")
+                or org_obj.get("org_name")
+                or lead_org.get("name")
+                or rec.get("org_name")
+                or ""
+            ).strip()
+
+            end_iso = _norm_date(rec.get("end_date") or rec.get("expDate") or rec.get("project_end_date") or rec.get("end"))
+            if not end_iso or end_iso < min_end_date:
+                continue
+
+            target_inst = str(institution or rec.get("expected_institution") or rec.get("target_institution") or "").strip()
+            if target_inst:
+                t_toks = _norm_tokens(target_inst)
+                a_toks = _norm_tokens(awardee)
+                if t_toks and not (t_toks & a_toks) and target_inst.lower() not in awardee.lower() and awardee.lower() not in target_inst.lower():
+                    continue
+
+            cand_out = {
+                "agency": agency or "Grant",
+                "award_id": award_id or "Verified",
+                "awardee": awardee,
+                "end_date": end_iso,
+                "title": title[:160],
+            }
+            if best is None or cand_out["end_date"] > best["end_date"]:
+                best = cand_out
+        return best
+
+    def _check_active_grants(self, pi_name: str, institution: str = "") -> Dict[str, Any]:
+        """Queries public keyless NSF, NIH RePORTER, and UKRI GtR APIs for active grants ending >= 2027-09-01."""
+        if self.dry_run or not pi_name:
+            return {"active": False}
+
+        clean_name = re.sub(r"^(?:dr\.?|prof\.?|professor)\s+", "", str(pi_name).strip(), flags=re.I).strip()
+        clean_inst = str(institution or "").strip()
+        is_uk_hint = bool(re.search(r"\b(?:uk|united kingdom|england|scotland|oxford|cambridge|imperial|warwick|edinburgh|manchester|bristol|glasgow|ucl|exeter|leeds|sheffield)\b", clean_inst, re.I))
+
+        # 1. NSF Awards API (US)
+        if not is_uk_hint:
+            try:
+                params = {
+                    "piName": clean_name,
+                    "printFields": "id,title,expDate,piFirstName,piLastName,awardeeName",
+                }
+                if clean_inst and clean_inst.lower() not in {"academic institution", "unknown institution"}:
+                    params["awardeeName"] = clean_inst.split("|")[0].strip()[:80]
+                resp = requests.get("https://api.nsf.gov/services/v1/awards.json", params=params, timeout=5)
+                if resp.status_code == 200:
+                    raw_awards = resp.json().get("response", {}).get("award", []) or []
+                    for a in raw_awards:
+                        a["agency"] = "NSF"
+                    parsed = self._parse_active_grant_records(raw_awards, min_end_date="2027-09-01", institution=clean_inst)
+                    if parsed:
+                        return {"active": True, **parsed}
+            except Exception:
+                pass
+
+            # 2. NIH RePORTER API
+            try:
+                nih_payload: Dict[str, Any] = {
+                    "criteria": {
+                        "pi_names": [{"any_name": clean_name}],
+                        "include_active_projects": True,
+                    },
+                    "limit": 5,
+                    "offset": 0,
+                }
+                if clean_inst and clean_inst.lower() not in {"academic institution", "unknown institution"}:
+                    nih_payload["criteria"]["org_names"] = [clean_inst.split("|")[0].strip()[:80]]
+                resp = requests.post("https://api.reporter.nih.gov/v2/projects/search", json=nih_payload, timeout=5)
+                if resp.status_code == 200:
+                    results = resp.json().get("results", []) or []
+                    for r_item in results:
+                        r_item["agency"] = "NIH"
+                    parsed = self._parse_active_grant_records(results, min_end_date="2027-09-01", institution=clean_inst)
+                    if parsed:
+                        return {"active": True, **parsed}
+            except Exception:
+                pass
+
+        # 3. UKRI Gateway to Research API (UK or fallback)
+        try:
+            resp = requests.get(
+                "https://gtr.ukri.org/gtr/api/projects",
+                params={"q": clean_name},
+                headers={"Accept": "application/json"},
+                timeout=5,
+            )
+            if resp.status_code == 200:
+                projs = resp.json().get("project", []) or []
+                for p_item in projs:
+                    p_item["agency"] = "UKRI"
+                parsed = self._parse_active_grant_records(projs, min_end_date="2027-09-01", institution=clean_inst)
+                if parsed:
+                    return {"active": True, **parsed}
+        except Exception:
+            pass
+
+        return {"active": False}
+
+    @staticmethod
+    def _compute_source_accept_rates(rows: List[List[Any]], hmap: Optional[HeaderMap] = None) -> Dict[str, Dict[str, Any]]:
+        """Computes per-domain accept rate & 'Bad source' count across Scraped_Leads to down-rank noisy portals."""
+        if not rows or len(rows) <= 1:
+            return {}
+        if hmap is None:
+            hmap = HeaderMap("Scraped_Leads", rows[0])
+
+        stats: Dict[str, Dict[str, Any]] = {}
+        for r in rows[1:]:
+            link = hmap.get(r, "posting_link").strip()
+            if not link.startswith("http"):
+                continue
+            domain = urllib.parse.urlparse(link).netloc.lower().lstrip("www.")
+            if not domain:
+                continue
+
+            status_val = hmap.get(r, "status").strip().upper()
+            decline_reason = hmap.get(r, "decline_reason").strip().lower()
+
+            bucket = stats.setdefault(domain, {
+                "approved": 0,
+                "rejected": 0,
+                "bad_source_count": 0,
+                "decisions": 0,
+                "accept_rate": None,
+                "penalized": False,
+            })
+            if status_val in {"APPROVED", "ACCEPT", "PROCESSED_DRAFT_READY"}:
+                bucket["approved"] += 1
+            elif status_val in {"REJECTED", "DECLINE", "DECLINED"}:
+                bucket["rejected"] += 1
+            if "bad source" in decline_reason:
+                bucket["bad_source_count"] += 1
+
+        for domain, b in stats.items():
+            dec = b["approved"] + b["rejected"]
+            b["decisions"] = dec
+            rate = (b["approved"] / dec) if dec > 0 else None
+            b["accept_rate"] = round(rate, 4) if rate is not None else None
+            b["penalized"] = bool((dec >= 5 and rate is not None and rate < 0.15) or b["bad_source_count"] >= 3)
+
+        return stats
+
     # --------------------------------------------------------------------------
     # RUN PIPELINE
     # --------------------------------------------------------------------------
@@ -995,6 +1196,10 @@ Return JSON in this exact structure:
         deposited_count = 0
         try:
             existing_names, existing_links, existing_emails = self._load_existing_keys()
+            source_rates = self._compute_source_accept_rates(self._scraped_rows_cache)
+            penalized_domains = {dom for dom, st in source_rates.items() if st.get("penalized")}
+            if penalized_domains:
+                print(f"[YIELD GUARD] Down-ranked noisy source domain(s): {sorted(penalized_domains)}")
 
             # Determine which clusters to run
             clusters_to_run = {}
@@ -1115,6 +1320,26 @@ Return JSON in this exact structure:
 
                 # 4-Dimensional Scoring
                 eval_res = self._evaluate_compatibility_4d(prof_name, cand, papers, recent_count)
+
+                # Apply public active grant enrichment & source-yield penalty before rubric gates
+                grant_res = self._check_active_grants(prof_name, cand.get("institution", ""))
+                grant_tag = ""
+                if grant_res.get("active"):
+                    eval_res["supervision_funding_signal"] = min(2, int(eval_res.get("supervision_funding_signal", 0)) + 1)
+                    grant_tag = f" [Active Grant Verified: {grant_res['agency']} {grant_res['award_id']} (ends {grant_res['end_date']})]"
+                    cand["raw_context"] = f"{cand.get('raw_context', '')}{grant_tag}"
+
+                post_dom = urllib.parse.urlparse(posting_link).netloc.lower().lstrip("www.") if posting_link.startswith("http") else ""
+                if post_dom and post_dom in penalized_domains:
+                    eval_res["supervision_funding_signal"] = max(0, int(eval_res.get("supervision_funding_signal", 0)) - 1)
+                    print(f"[YIELD PENALTY] Down-ranked {prof_name} from low-yield domain '{post_dom}'")
+
+                eval_res["total_score"] = (
+                    int(eval_res.get("direct_fit", 0))
+                    + int(eval_res.get("methodological_overlap", 0))
+                    + int(eval_res.get("sciml_synergy", 0))
+                    + int(eval_res.get("supervision_funding_signal", 0))
+                )
                 total_score = eval_res["total_score"]
 
                 # Multiplicative rubric hard gates unless warm lead or manual drop
@@ -1143,7 +1368,8 @@ Return JSON in this exact structure:
                 # Clean Institution and Department
                 inst_clean = sanitize_input(cand.get("institution", "Academic Institution"), max_len=100)
                 dept_clean = sanitize_input(eval_res.get("department") or cand.get("department") or "Department of Mathematics", max_len=100)
-                opp_title = sanitize_input(cand.get("opportunity_title", "Biomathematics PhD Opportunity"), max_len=150)
+                base_opp = sanitize_input(cand.get("opportunity_title", "Biomathematics PhD Opportunity"), max_len=140)
+                opp_title = sanitize_input(f"{base_opp}{grant_tag}", max_len=210)
                 deadline = sanitize_input(eval_res.get("deadline", "Rolling"), max_len=50)
 
                 # Assemble Tab 1 Row (15 columns A:O)

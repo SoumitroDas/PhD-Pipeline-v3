@@ -539,7 +539,10 @@ function appendAuditLogEntry(ss, actor, actionName, tabName, rowNum, beforeVal, 
     const beforeJson = typeof beforeVal === "string" ? beforeVal : JSON.stringify(beforeVal || {});
     const afterJson = typeof afterVal === "string" ? afterVal : JSON.stringify(afterVal || {});
     tab8.appendRow([isoNow, actor || "user", actionName, tabName, rowNum, beforeJson, afterJson]);
-  } catch (e) {}
+    return tab8.getLastRow();
+  } catch (e) {
+    return 0;
+  }
 }
 
 /**
@@ -867,17 +870,20 @@ function doPost(e) {
       const pendingLeads = [], allScrapedLeads = [];
       const nowMs = new Date(todayDhaka + "T00:00:00Z").getTime();
 
+      const t1Header = (tab1 && tab1.getLastRow() >= 1) ? tab1.getRange(1, 1, 1, Math.max(tab1.getLastColumn(), 1)).getValues()[0] : null;
+      const t1Map = buildColMap(t1Header, "Scraped_Leads");
+
       t1Data.forEach((r, idx) => {
-        const profName = String(r[1] || "").trim();
+        const profName = String(r[t1Map.pi_name] || "").trim();
         if (!profName) return;
         scraped++;
-        const dateFound = formatCellDate(r[0]);
+        const dateFound = formatCellDate(r[t1Map.date_found]);
         if (dateFound === todayDhaka) scrapedToday++;
         if (dateFound) {
           const dMs = new Date(dateFound + "T00:00:00Z").getTime();
           if (!isNaN(dMs) && (nowMs - dMs) >= 0 && (nowMs - dMs) <= 7 * 86400000) scrapedWeek++;
         }
-        const rawDecision = String(r[10] || "PENDING_APPROVAL").trim().toUpperCase();
+        const rawDecision = String(r[t1Map.status] || "PENDING_APPROVAL").trim().toUpperCase();
         let normStatus = "PENDING_APPROVAL";
         if (rawDecision === "APPROVED" || rawDecision === "ACCEPT" || rawDecision === "PROCESSED_DRAFT_READY") {
           normStatus = "APPROVED"; approved++;
@@ -886,24 +892,28 @@ function doPost(e) {
         } else {
           pending++;
         }
-        const leadInst = String(r[2] || "").trim();
-        const leadEmail = String(r[11] || "").trim();
-        const leadOpp = String(r[4] || "").trim();
-        const leadFit = String(r[8] || "").trim();
-        const leadDeadline = String(r[9] || "Rolling").trim();
+        const leadInst = String(r[t1Map.institution] || "").trim();
+        const leadEmail = String(r[t1Map.email] || "").trim();
+        const leadOpp = String(r[t1Map.opportunity_title] || "").trim();
+        const leadFit = String(r[t1Map.fit_score] || "").trim();
+        const leadDeadline = String(r[t1Map.deadline] || "Rolling").trim();
         const leadCountry = extractCountry(leadInst, leadEmail);
         const leadPriority = extractPriority(normStatus, leadFit, null, leadDeadline);
         const leadFunding = extractFunding(leadOpp, leadFit, leadInst);
         const leadNotes = structureNotes(leadFit, normStatus, leadInst, leadOpp);
+        const declineReasonVal = String(r[t1Map.decline_reason] || "").trim();
+        const idConfidenceVal = String(r[t1Map.identity_confidence] || "").trim();
 
         const leadObj = {
           row: idx + 2, tab: "Scraped_Leads", date: dateFound, prof: profName,
-          inst: leadInst, dept: String(r[3] || "").trim(),
-          opp: leadOpp, link: String(r[5] || "").trim(),
-          paper: String(r[6] || "").trim(), paper2: String(r[7] || "").trim(),
+          inst: leadInst, dept: String(r[t1Map.department] || "").trim(),
+          opp: leadOpp, link: String(r[t1Map.posting_link] || "").trim(),
+          paper: String(r[t1Map.paper_1] || "").trim(), paper2: String(r[t1Map.paper_2] || "").trim(),
           fit: leadFit, deadline: leadDeadline,
           status: normStatus, email: leadEmail,
-          profile_url: String(r[12] || "").trim(),
+          profile_url: String(r[t1Map.profile_url] || "").trim(),
+          decline_reason: declineReasonVal,
+          identity_confidence: idConfidenceVal,
           country: leadCountry,
           priority: leadPriority,
           funding: leadFunding,
@@ -1168,20 +1178,53 @@ function doPost(e) {
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
-    // 4. ACTION: swipe (Accept or Decline scraped lead in Tab 1)
+    // 4. ACTION: swipe (Accept/Decline scraped lead in Tab 1 with decline_reason & Audit_Log snapshot)
     if (data.action === "swipe") {
       const tab1 = getSheetCaseInsensitive(ss, "Scraped_Leads");
+      if (!tab1) throw new Error("Tab not found: Scraped_Leads");
       const row = Number(data.row);
       if (!row || row < 2) throw new Error("Invalid row index");
+
+      ensureTabSchemaColumns(tab1, tab1.getName());
+      const lastCol = Math.max(tab1.getLastColumn(), 15);
+      const headerRow = tab1.getRange(1, 1, 1, lastCol).getValues()[0];
+      const colMap = buildColMap(headerRow, "Scraped_Leads");
+
+      const piCol = (typeof colMap.pi_name === "number" ? colMap.pi_name : 1) + 1;
       if (data.expect_prof) {
-        const curProf = String(tab1.getRange(row, 2).getValue()).trim(); // Col B is PI Name
+        const curProf = String(tab1.getRange(row, piCol).getValue()).trim();
         if (curProf && curProf.toLowerCase() !== String(data.expect_prof).trim().toLowerCase()) {
           throw new Error("Row mismatch: expected " + data.expect_prof + " but found " + curProf);
         }
       }
+
+      const beforeRow = tab1.getRange(row, 1, 1, lastCol).getValues()[0];
+      const statusCol = (typeof colMap.status === "number" ? colMap.status : 10) + 1;
+      const reasonCol = (typeof colMap.decline_reason === "number" ? colMap.decline_reason : 13) + 1;
+
       const targetStatus = data.decision === "ACCEPT" ? "APPROVED" : (data.decision === "DECLINE" ? "REJECTED" : "PENDING_APPROVAL");
-      tab1.getRange(row, 11).setValue(targetStatus); // Col K (11) is Your Decision
-      return ContentService.createTextOutput(JSON.stringify({ ok: true, row: row, decision: targetStatus })).setMimeType(ContentService.MimeType.JSON);
+      tab1.getRange(row, statusCol).setValue(targetStatus);
+
+      let reasonStr = "";
+      if (data.decline_reason !== undefined && data.decline_reason !== null) {
+        reasonStr = String(data.decline_reason).trim().slice(0, 80);
+        tab1.getRange(row, reasonCol).setValue(reasonStr);
+      } else if (targetStatus === "PENDING_APPROVAL" || targetStatus === "APPROVED") {
+        tab1.getRange(row, reasonCol).setValue("");
+      } else {
+        reasonStr = String(beforeRow[reasonCol - 1] || "").trim();
+      }
+
+      const afterRow = tab1.getRange(row, 1, 1, lastCol).getValues()[0];
+      const auditRowNum = appendAuditLogEntry(ss, "user", "swipe", tab1.getName(), row, beforeRow, afterRow);
+
+      return ContentService.createTextOutput(JSON.stringify({
+        ok: true,
+        row: row,
+        decision: targetStatus,
+        decline_reason: reasonStr,
+        audit_row: auditRowNum
+      })).setMimeType(ContentService.MimeType.JSON);
     }
 
     // 5. ACTION: manual_ingest (Appends raw lead text to Tab 5: Manual_Ingest)
@@ -2119,6 +2162,105 @@ function doPost(e) {
         ok: true,
         analysis: verified,
         model: gemRes.model || ""
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 21. ACTION: undo_last_action (Restores Before JSON from Audit_Log and logs traceable undo)
+    if (data.action === "undo_last_action") {
+      const tab8 = getSheetCaseInsensitive(ss, "Audit_Log");
+      if (!tab8 || tab8.getLastRow() <= 1) {
+        throw new Error("No Audit_Log entries available to undo");
+      }
+
+      const aLastRow = tab8.getLastRow();
+      const aLastCol = Math.max(tab8.getLastColumn(), 7);
+      const aHeader = tab8.getRange(1, 1, 1, aLastCol).getValues()[0];
+      const aMap = buildColMap(aHeader, "Audit_Log");
+      const aRows = tab8.getRange(2, 1, aLastRow - 1, aLastCol).getValues();
+
+      const undoneSet = {};
+      for (let i = 0; i < aRows.length; i++) {
+        const act = String(aRows[i][aMap.action] || "").trim();
+        if (act === "undo_last_action") {
+          try {
+            const afterObj = JSON.parse(String(aRows[i][aMap.after_json] || "{}"));
+            if (afterObj && afterObj.undone_audit_row) {
+              undoneSet[Number(afterObj.undone_audit_row)] = true;
+            }
+          } catch (e) {}
+        }
+      }
+
+      let targetAuditRow = Number(data.audit_row || 0);
+      if (!targetAuditRow || targetAuditRow < 2 || targetAuditRow > aLastRow) {
+        targetAuditRow = 0;
+        for (let i = aRows.length - 1; i >= 0; i--) {
+          const rNum = i + 2;
+          const act = String(aRows[i][aMap.action] || "").trim();
+          if (act === "undo_last_action" || undoneSet[rNum]) continue;
+          const bStr = String(aRows[i][aMap.before_json] || "").trim();
+          if (!bStr || bStr === "{}" || bStr === "[]") continue;
+          targetAuditRow = rNum;
+          break;
+        }
+      }
+      if (!targetAuditRow) {
+        throw new Error("No reversible Audit_Log entry found");
+      }
+
+      const entry = aRows[targetAuditRow - 2];
+      const targetTabName = String(entry[aMap.tab] || "").trim();
+      const targetRowNum = Number(entry[aMap.row] || 0);
+      const beforeStr = String(entry[aMap.before_json] || "").trim();
+      if (!targetTabName || !targetRowNum || targetRowNum < 2 || !beforeStr) {
+        throw new Error("Audit_Log entry #" + targetAuditRow + " lacks restorable snapshot");
+      }
+
+      const targetSheet = getSheetCaseInsensitive(ss, targetTabName);
+      if (!targetSheet) throw new Error("Target tab not found: " + targetTabName);
+
+      const tLastCol = Math.max(targetSheet.getLastColumn(), 1);
+      const tHeader = targetSheet.getLastRow() >= 1 ? targetSheet.getRange(1, 1, 1, tLastCol).getValues()[0] : [];
+      const curRowSnapshot = targetSheet.getRange(targetRowNum, 1, 1, tLastCol).getValues()[0];
+      const beforeParsed = JSON.parse(beforeStr);
+
+      let restoredRow = curRowSnapshot.slice();
+      if (Array.isArray(beforeParsed)) {
+        if (beforeParsed.length > targetSheet.getMaxColumns()) {
+          targetSheet.insertColumnsAfter(targetSheet.getMaxColumns(), beforeParsed.length - targetSheet.getMaxColumns());
+        }
+        restoredRow = beforeParsed.slice();
+        while (restoredRow.length < curRowSnapshot.length) restoredRow.push("");
+        targetSheet.getRange(targetRowNum, 1, 1, restoredRow.length).setValues([restoredRow]);
+      } else if (beforeParsed && typeof beforeParsed === "object") {
+        const tMap = buildColMap(tHeader, targetTabName);
+        for (const k in beforeParsed) {
+          if (typeof tMap[k] === "number" && tMap[k] >= 0) {
+            while (restoredRow.length <= tMap[k]) restoredRow.push("");
+            restoredRow[tMap[k]] = beforeParsed[k];
+          }
+        }
+        targetSheet.getRange(targetRowNum, 1, 1, restoredRow.length).setValues([restoredRow]);
+      } else {
+        throw new Error("Unsupported Before JSON snapshot format");
+      }
+
+      const undoAuditRow = appendAuditLogEntry(
+        ss,
+        "user",
+        "undo_last_action",
+        targetTabName,
+        targetRowNum,
+        curRowSnapshot,
+        { undone_audit_row: targetAuditRow, restored: beforeParsed }
+      );
+
+      return ContentService.createTextOutput(JSON.stringify({
+        ok: true,
+        restored_tab: targetTabName,
+        restored_row: targetRowNum,
+        undone_audit_row: targetAuditRow,
+        audit_row: undoAuditRow
       })).setMimeType(ContentService.MimeType.JSON);
     }
 

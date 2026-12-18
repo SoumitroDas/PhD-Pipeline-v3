@@ -819,19 +819,334 @@ Return strictly valid JSON:
         except Exception as e:
             print(f"[NAGGER V3.1] Warning: Failed to write markdown log: {e}")
 
+    @staticmethod
+    def _infer_pi_country(inst_dept: str, email: str = "") -> str:
+        e = str(email or "").strip().lower()
+        i = str(inst_dept or "").strip().lower()
+        if ".ac.uk" in e or e.endswith(".uk") or re.search(r"\b(?:uk|united kingdom|oxford|cambridge|imperial|warwick|edinburgh|manchester)\b", i):
+            return "UK"
+        if e.endswith(".de") or re.search(r"\b(?:germany|heidelberg|munich|tum|lmu|bonn|max planck)\b", i):
+            return "Germany"
+        if e.endswith(".ca") or re.search(r"\b(?:canada|toronto|ubc|mcgill|waterloo|alberta)\b", i):
+            return "Canada"
+        if e.endswith(".au") or re.search(r"\b(?:australia|melbourne|sydney|unsw|monash|queensland)\b", i):
+            return "Australia"
+        if e.endswith(".fr") or re.search(r"\b(?:france|sorbonne|inria|polytechnique)\b", i):
+            return "France"
+        if e.endswith(".nl") or re.search(r"\b(?:netherlands|amsterdam|delft|utrecht|leiden)\b", i):
+            return "Netherlands"
+        if e.endswith(".ch") or re.search(r"\b(?:switzerland|eth zurich|epfl|zurich)\b", i):
+            return "Switzerland"
+        if re.search(r"\b(?:saudi|qatar|uae|dubai)\b", i):
+            return "Gulf"
+        return "USA"
+
+    @staticmethod
+    def _is_country_weekend(country: str, today: Optional[datetime.date] = None) -> bool:
+        d = today or datetime.date.today()
+        if country == "Gulf":
+            return d.weekday() in (4, 5)
+        return d.weekday() in (5, 6)
+
+    @staticmethod
+    def check_reputation_guard(
+        rows: List[List[Any]],
+        hmap: Optional[HeaderMap] = None,
+        today: Optional[datetime.date] = None,
+    ) -> Dict[str, Any]:
+        """Enforces <= 1 outreach per (institution, department) per 7d and flags 7-day bounce rate > 10%."""
+        today = today or datetime.date.today()
+        if not rows or len(rows) <= 1:
+            return {
+                "sent_7d": 0,
+                "bounces_7d": 0,
+                "bounce_rate": 0.0,
+                "blocked_departments": [],
+                "pause_outreach": False,
+                "warning": "",
+            }
+        if hmap is None:
+            hmap = HeaderMap("Email_Drafts", rows[0])
+
+        sent_7d = 0
+        bounces_7d = 0
+        blocked_depts = set()
+
+        for r in rows[1:]:
+            if len(r) < 7:
+                continue
+            dispatch_status = hmap.get(r, "dispatch_status").strip().upper()
+            reply_status = hmap.get(r, "reply_status").strip().lower()
+            is_bounced = "bounc" in reply_status
+            if dispatch_status != "SENT" and not is_bounced:
+                continue
+
+            dt = to_date(hmap.get(r, "last_contact")) or to_date(hmap.get(r, "date_drafted"))
+            if not dt:
+                continue
+            age = (today - dt).days
+            if not (0 <= age <= 7):
+                continue
+
+            sent_7d += 1
+            if is_bounced:
+                bounces_7d += 1
+
+            raw_inst_dept = hmap.get(r, "inst_dept").strip()
+            if raw_inst_dept:
+                parts = [re.sub(r"\s+", " ", p.strip().lower()) for p in raw_inst_dept.split("|", 1)]
+                dept_key = " | ".join(parts) if len(parts) == 2 else parts[0]
+                if dept_key:
+                    blocked_depts.add(dept_key)
+
+        bounce_rate = (bounces_7d / sent_7d) if sent_7d > 0 else 0.0
+        pause_outreach = bool(sent_7d >= 5 and bounce_rate > 0.10)
+        warnings = []
+        if pause_outreach:
+            pct = round(bounce_rate * 100)
+            warnings.append(f"⚠️ PAUSE OUTREACH: 7-day bounce rate {bounces_7d}/{sent_7d} ({pct}%) exceeds 10%!")
+        elif blocked_depts:
+            warnings.append(f"🛡️ Reputation Guard: {len(blocked_depts)} dept(s) already contacted in last 7d.")
+
+        return {
+            "sent_7d": sent_7d,
+            "bounces_7d": bounces_7d,
+            "bounce_rate": round(bounce_rate, 4),
+            "blocked_departments": sorted(blocked_depts),
+            "pause_outreach": pause_outreach,
+            "warning": " ".join(warnings),
+        }
+
+    @classmethod
+    def build_morning_brief(
+        cls,
+        drafts_rows: List[List[Any]],
+        apps_rows: List[List[Any]],
+        scraped_rows: List[List[Any]],
+        radar_rows: List[List[Any]],
+        today: Optional[datetime.date] = None,
+    ) -> str:
+        """Synthesizes the 08:30 AM Asia/Dhaka Top-5 Telegram Morning Brief across 4 live tabs."""
+        today = today or datetime.date.today()
+        ed_map = HeaderMap("Email_Drafts", drafts_rows[0] if drafts_rows else None)
+        app_map = HeaderMap("Applications_Tracker", apps_rows[0] if apps_rows else None)
+        sc_map = HeaderMap("Scraped_Leads", scraped_rows[0] if scraped_rows else None)
+        rad_map = HeaderMap("Literature_Radar", radar_rows[0] if radar_rows else None)
+
+        rep_guard = cls.check_reputation_guard(drafts_rows or [], hmap=ed_map, today=today)
+
+        # 1. Respond Now (Queue B)
+        queue_b_items = []
+        # 2. Due Today (Queue A, weekend-aware unless overdue >= 3d)
+        queue_a_items = []
+        for r in (drafts_rows[1:] if drafts_rows and len(drafts_rows) > 1 else []):
+            pi_name = ed_map.get(r, "pi_name").strip()
+            if not pi_name:
+                continue
+            d_stat = ed_map.get(r, "dispatch_status").strip().upper()
+            if d_stat != "SENT":
+                continue
+            r_stat = ed_map.get(r, "reply_status").strip()
+            r_low = r_stat.lower()
+            if any(k in r_low for k in ("declin", "reject", "bounc", "undeliver", "failed")):
+                continue
+            snooze_dt = to_date(ed_map.get(r, "snooze_until"))
+            if snooze_dt and today < snooze_dt:
+                continue
+
+            my_resp = ed_map.get(r, "my_response_status").strip().lower()
+            inst_dept = ed_map.get(r, "inst_dept").strip()
+            email = ed_map.get(r, "email").strip()
+            last_dt = to_date(ed_map.get(r, "last_contact")) or to_date(ed_map.get(r, "date_drafted"))
+            days_wait = max(0, (today - last_dt).days) if last_dt else 0
+
+            is_no_reply = (not r_low) or (r_low in {"no reply", "pending", "n/a"})
+            if not is_no_reply:
+                if my_resp != "replied":
+                    queue_b_items.append((days_wait, f"• *{pi_name}* ({r_stat}) — waiting {days_wait}d"))
+            else:
+                f1_dt = to_date(ed_map.get(r, "f1_due"))
+                f2_dt = to_date(ed_map.get(r, "f2_due"))
+                due_dt = f1_dt if (f1_dt and f1_dt <= today) else (f2_dt if (f2_dt and f2_dt <= today) else None)
+                if due_dt:
+                    overdue_days = (today - due_dt).days
+                    country = cls._infer_pi_country(inst_dept, email)
+                    if cls._is_country_weekend(country, today) and overdue_days < 3:
+                        continue
+                    touch_lbl = "F1" if due_dt == f1_dt else "F2"
+                    due_note = "due today" if overdue_days == 0 else f"overdue {overdue_days}d"
+                    queue_a_items.append((overdue_days, f"• *{pi_name}* ({country}) — {touch_lbl} {due_note}"))
+
+        queue_b_items.sort(key=lambda x: x[0], reverse=True)
+        queue_a_items.sort(key=lambda x: x[0], reverse=True)
+
+        # 3. Application Risks (<14d)
+        app_risks = []
+        for r in (apps_rows[1:] if apps_rows and len(apps_rows) > 1 else []):
+            univ = app_map.get(r, "university").strip()
+            stage = app_map.get(r, "stage").strip().lower()
+            if not univ or stage in {"submitted", "offer", "rejected", "withdrawn"}:
+                continue
+            dl_dt = to_date(app_map.get(r, "deadline_iso"))
+            if not dl_dt:
+                continue
+            days_left = (dl_dt - today).days
+            if days_left > 14:
+                continue
+            chk_raw = app_map.get(r, "checklist_json")
+            ref_raw = app_map.get(r, "referees_json")
+            missing_docs = 5
+            try:
+                chk_obj = json.loads(chk_raw) if chk_raw else {}
+                if isinstance(chk_obj, dict):
+                    missing_docs = sum(1 for k in ("cv", "sop", "transcripts", "english_gre", "proposal") if not chk_obj.get(k))
+            except Exception:
+                pass
+            sub_refs = 0
+            try:
+                ref_arr = json.loads(ref_raw) if ref_raw else []
+                if isinstance(ref_arr, list):
+                    sub_refs = sum(1 for rf in ref_arr if isinstance(rf, dict) and str(rf.get("status", "")).lower() == "submitted")
+            except Exception:
+                pass
+            if missing_docs > 0 or sub_refs < 3:
+                app_risks.append((days_left, f"• *{univ}* ({days_left}d left) — {missing_docs} missing doc(s), {sub_refs}/3 refs"))
+        app_risks.sort(key=lambda x: x[0])
+
+        # 4. Pending High-Fit Leads (Fit >= 8)
+        high_fit_leads = []
+        for r in (scraped_rows[1:] if scraped_rows and len(scraped_rows) > 1 else []):
+            pi_name = sc_map.get(r, "pi_name").strip()
+            if not pi_name:
+                continue
+            st = sc_map.get(r, "status").strip().upper()
+            if st and st != "PENDING_APPROVAL":
+                continue
+            fit_str = sc_map.get(r, "fit_score").strip()
+            m_score = re.search(r"(\d+)", fit_str)
+            score = int(m_score.group(1)) if m_score else 0
+            if score >= 8:
+                inst = sc_map.get(r, "institution").strip()
+                high_fit_leads.append((score, f"• *{pi_name}* ({inst}) — Fit {score}/10"))
+        high_fit_leads.sort(key=lambda x: x[0], reverse=True)
+
+        # 5. Top Radar Paper
+        top_radar = []
+        for r in (radar_rows[1:] if radar_rows and len(radar_rows) > 1 else []):
+            title = rad_map.get(r, "paper_title").strip()
+            if not title:
+                continue
+            pot = rad_map.get(r, "lead_potential").strip()
+            pub_date = rad_map.get(r, "pub_date").strip()
+            prio = 2 if any(k in pot.lower() for k in ("high", "direct", "hot")) else 1
+            top_radar.append((prio, pub_date, f"• *{title[:90]}* ({pub_date or 'Recent'} • {pot or 'Radar'})"))
+        top_radar.sort(key=lambda x: (x[0], x[1]), reverse=True)
+
+        sections = [f"☀️ *08:30 AM Dhaka PhD Morning Brief ({today.isoformat()})*"]
+        if rep_guard.get("warning"):
+            sections.append(rep_guard["warning"])
+
+        sections.append(
+            "🔥 *Respond Now (Queue B)*\n"
+            + ("\n".join(x[1] for x in queue_b_items[:5]) if queue_b_items else "• All caught up.")
+        )
+        sections.append(
+            "🔔 *Due Today (Queue A)*\n"
+            + ("\n".join(x[1] for x in queue_a_items[:5]) if queue_a_items else "• No due follow-ups today (or skipped for PI weekend).")
+        )
+        sections.append(
+            "🚨 *Application Risks (<14d)*\n"
+            + ("\n".join(x[1] for x in app_risks[:5]) if app_risks else "• No at-risk deadlines within 14 days.")
+        )
+        sections.append(
+            "🔭 *Pending High-Fit Leads*\n"
+            + ("\n".join(x[1] for x in high_fit_leads[:5]) if high_fit_leads else "• No unreviewed leads with Fit >= 8/10.")
+        )
+        sections.append(
+            "📡 *Top Radar Paper*\n"
+            + (top_radar[0][2] if top_radar else "• No papers cached in Literature_Radar.")
+        )
+        return "\n\n".join(sections)
+
+    def run_morning_brief(self) -> str:
+        """Executes the 08:30 AM Dhaka Morning Brief and logs telemetry under daemon='morning_brief'."""
+        print("=== STARTING MORNING BRIEF (08:30 AM DHAKA DIGEST) ===")
+        t0 = time.monotonic()
+        run_status = "SUCCESS"
+        run_error = ""
+        scanned_count = 0
+        deposited_count = 0
+
+        if not self.dry_run and not self.ws:
+            try:
+                self.ws = GoogleWorkspaceClient()
+            except Exception as e:
+                print(f"[WARN] GoogleWorkspaceClient unavailable for morning brief: {e}")
+
+        try:
+            drafts_rows: List[List[Any]] = []
+            apps_rows: List[List[Any]] = []
+            scraped_rows: List[List[Any]] = []
+            radar_rows: List[List[Any]] = []
+
+            if self.ws:
+                for tab_key, target_list in (
+                    ("Email_Drafts", drafts_rows),
+                    ("Applications_Tracker", apps_rows),
+                    ("Scraped_Leads", scraped_rows),
+                    ("Literature_Radar", radar_rows),
+                ):
+                    try:
+                        fetched = self.ws.get_all_rows(tab_name=tab_key, raw=True)
+                        if fetched:
+                            target_list.extend(fetched)
+                            scanned_count += max(0, len(fetched) - 1)
+                    except Exception as e:
+                        print(f"[WARN] Morning brief skipped reading {tab_key}: {e}")
+
+            brief = self.build_morning_brief(drafts_rows, apps_rows, scraped_rows, radar_rows)
+            print(brief)
+
+            if not self.dry_run:
+                CloudNotifier.notify(brief)
+                deposited_count = 1
+            else:
+                print("[DRY RUN] Skipped Telegram dispatch and Runs_Ledger write.")
+            return brief
+        except Exception as e:
+            run_status = "FAILED"
+            run_error = f"{type(e).__name__}: {e}"
+            raise
+        finally:
+            if not self.dry_run and self.ws:
+                log_daemon_run(
+                    self.ws,
+                    "morning_brief",
+                    run_status,
+                    scanned_count,
+                    deposited_count,
+                    time.monotonic() - t0,
+                    error=run_error,
+                )
+
 
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="Nagger v3.1 Guarded Runner & Autonomous Local CRM Sync")
     parser.add_argument("--dry-run", action="store_true", help="Run without persisting changes")
     parser.add_argument("--local-sync", action="store_true", help="Force local sync via Google Apps Script Web App")
+    parser.add_argument("--morning-brief", action="store_true", help="Build and send the 08:30 AM Dhaka Morning Brief")
     parser.add_argument("--gas-url", type=str, default="", help="Google Apps Script Web App URL")
     parser.add_argument("--app-secret", type=str, default="", help="Google Apps Script APP_SECRET")
     args = parser.parse_args()
 
-    NaggerV3Guarded(
+    nagger = NaggerV3Guarded(
         dry_run=args.dry_run,
         local_sync=args.local_sync,
         gas_url=args.gas_url,
         app_secret=args.app_secret
-    ).run()
+    )
+    if args.morning_brief:
+        nagger.run_morning_brief()
+    else:
+        nagger.run()

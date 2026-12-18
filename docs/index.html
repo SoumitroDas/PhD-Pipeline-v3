@@ -1492,6 +1492,31 @@
       </div>
     </div>
 
+    <!-- P2-2: 5-SECOND NON-BLOCKING DECLINE REASON & UNDO SNACKBAR -->
+    <div id="declineUndoSnackbar" class="hidden fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[94%] max-w-lg bg-card/95 backdrop-blur-md border border-rose-500/50 rounded-2xl p-3 shadow-2xl space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <span id="declineSnackbarTitle" class="text-xs font-bold text-rose-200 truncate">❌ Declined lead</span>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" onclick="triggerSnackbarUndo()"
+                  class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-extrabold shadow transition active:scale-95">
+            ↩️ Undo
+          </button>
+          <button type="button" onclick="dismissDeclineSnackbar()" class="text-gray-400 hover:text-white p-1 text-xs">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 flex-wrap text-[10px]">
+        <span class="text-gray-400 font-semibold">Reason:</span>
+        <button type="button" onclick="submitDeclineReason('Not my field')" class="px-2 py-0.5 rounded-full bg-surface hover:bg-rose-950/60 text-gray-200 border border-border hover:border-rose-500/40 font-semibold transition">Not my field</button>
+        <button type="button" onclick="submitDeclineReason('Unfunded')" class="px-2 py-0.5 rounded-full bg-surface hover:bg-rose-950/60 text-gray-200 border border-border hover:border-rose-500/40 font-semibold transition">Unfunded</button>
+        <button type="button" onclick="submitDeclineReason('Not eligible')" class="px-2 py-0.5 rounded-full bg-surface hover:bg-rose-950/60 text-gray-200 border border-border hover:border-rose-500/40 font-semibold transition">Not eligible</button>
+        <button type="button" onclick="submitDeclineReason('Wrong country')" class="px-2 py-0.5 rounded-full bg-surface hover:bg-rose-950/60 text-gray-200 border border-border hover:border-rose-500/40 font-semibold transition">Wrong country</button>
+        <button type="button" onclick="submitDeclineReason('Bad source')" class="px-2 py-0.5 rounded-full bg-surface hover:bg-rose-950/60 text-gray-200 border border-border hover:border-rose-500/40 font-semibold transition">Bad source</button>
+        <button type="button" onclick="submitDeclineReason('Already contacted')" class="px-2 py-0.5 rounded-full bg-surface hover:bg-rose-950/60 text-gray-200 border border-border hover:border-rose-500/40 font-semibold transition">Already contacted</button>
+      </div>
+    </div>
+
     <!-- FLOATING ACTION BUTTON (GEMINI CRM ASSISTANT) -->
     <button id="btnOpenChatbot" onclick="openChatbot()" title="Open Gemini PhD CRM Assistant"
             class="fixed bottom-20 right-4 z-40 w-12 h-12 rounded-full bg-gradient-to-tr from-indigo-600 via-purple-600 to-pink-500 hover:from-indigo-500 hover:to-pink-400 text-white flex items-center justify-center shadow-xl shadow-indigo-600/40 ring-2 ring-indigo-400/40 animate-pulse transition active:scale-95 sm:bottom-6 sm:right-6">
@@ -2213,8 +2238,11 @@
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-[10px] font-bold">Fit: ${fitDisplay}</span>
+              ${typeof renderIdentityConfidenceBadge === 'function' ? renderIdentityConfidenceBadge(p.identity_confidence) : ''}
+              ${typeof renderActiveGrantBadge === 'function' ? renderActiveGrantBadge(p.opp, p.notes) : ''}
               ${prioBadge}
               ${countryBadge}
+              ${normStatus === 'REJECTED' && p.decline_reason ? `<span class="px-1.5 py-0.5 rounded bg-rose-950/60 text-rose-300 border border-rose-500/40 text-[9px] font-bold">${esc(p.decline_reason)}</span>` : ''}
               <span class="text-[10px] text-gray-400 mono">📅 ${deadline}</span>
               ${p.date ? `<span class="text-[9px] text-gray-500 mono">Found: ${esc(p.date)}</span>` : ''}
             </div>
@@ -2280,7 +2308,7 @@
     async function setScrapedLeadStatus(row, profName, decision) {
       showToast(`⏳ Updating ${profName} to ${decision === 'ACCEPT' ? 'Approved' : 'Declined'}...`);
       try {
-        await postGAS({ action: 'swipe', row: row, expect_prof: profName, decision: decision });
+        const swipeRes = await postGAS({ action: 'swipe', row: row, expect_prof: profName, decision: decision });
         const norm = decision === 'ACCEPT' ? 'APPROVED' : 'REJECTED';
         const target = globalAllScrapedLeads.find(l => l.row === row || l.prof === profName);
         if (target) target.status = norm;
@@ -2290,7 +2318,11 @@
           liveLeads.splice(liveIdx, 1);
           renderDeck();
         }
-        showToast(`✅ ${profName} marked as ${decision === 'ACCEPT' ? 'Approved' : 'Declined'}`);
+        if (decision === 'DECLINE' && typeof showDeclineUndoSnackbar === 'function') {
+          showDeclineUndoSnackbar(target || { row: row, prof: profName, status: norm }, liveIdx, swipeRes.audit_row || 0);
+        } else {
+          showToast(`✅ ${profName} marked as ${decision === 'ACCEPT' ? 'Approved' : 'Declined'}`);
+        }
         renderModalView();
         fetchLiveStats();
       } catch (e) {
@@ -3745,7 +3777,10 @@ ${esc(body || '(No email body content)')}
 
       // Await postGAS with expect_prof validation
       try {
-        await postGAS({ action: 'swipe', row: currentLead.row, expect_prof: currentLead.prof, decision: decision });
+        const swipeRes = await postGAS({ action: 'swipe', row: currentLead.row, expect_prof: currentLead.prof, decision: decision });
+        if (decision === 'DECLINE' && typeof showDeclineUndoSnackbar === 'function') {
+          showDeclineUndoSnackbar(currentLead, pos, swipeRes.audit_row || 0);
+        }
         fetchLiveStats();
       } catch (err) {
         isBusy = false;
@@ -4568,8 +4603,12 @@ ${esc(body || '(No email body content)')}
 
           <!-- Card Content (Scrollable with overflow-y-auto to fix layout) -->
           <div class="space-y-2 mt-2 overflow-y-auto max-h-[225px] pr-1">
-            <div class="flex items-center justify-between">
-              <span class="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-[10px] font-bold">Fit: ${esc(fitDisplay)}</span>
+            <div class="flex items-center justify-between gap-1.5 flex-wrap">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-[10px] font-bold">Fit: ${esc(fitDisplay)}</span>
+                ${typeof renderIdentityConfidenceBadge === 'function' ? renderIdentityConfidenceBadge(lead.identity_confidence) : ''}
+                ${typeof renderActiveGrantBadge === 'function' ? renderActiveGrantBadge(lead.opp, lead.notes) : ''}
+              </div>
               <span class="text-[10px] text-gray-400 mono">📅 ${esc(lead.deadline || 'Rolling')}</span>
             </div>
 
@@ -5932,6 +5971,119 @@ Dhaka, Bangladesh`;
         return;
       }
       container.innerHTML = list.map((p, idx) => renderFollowUpQueueCard(p, idx)).join('');
+    }
+
+    // =========================================================================
+    // P2-2: IDENTITY CONFIDENCE, ACTIVE GRANT BADGES & 5s DECLINE/UNDO SNACKBAR
+    // =========================================================================
+    let activeDeclineContext = null;
+    let declineSnackbarTimer = null;
+
+    function renderIdentityConfidenceBadge(conf) {
+      const c = String(conf || '').trim().toUpperCase();
+      if (c === 'ID-LINKED') {
+        return '<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[9px] font-bold">🟢 ID-Linked</span>';
+      }
+      if (c === 'INST-MATCHED') {
+        return '<span class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40 text-[9px] font-bold">🔵 Inst-Matched</span>';
+      }
+      if (c === 'NAME-ONLY') {
+        return '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[9px] font-bold">⚠️ Name-Only</span>';
+      }
+      return '<span class="px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700 text-[9px] font-bold">⚪ Unverified</span>';
+    }
+
+    function renderActiveGrantBadge(opp, notes) {
+      const blob = String(opp || '') + ' ' + String(notes || '');
+      const m = blob.match(/\[Active Grant Verified:\s*([^\]]+)\]/i);
+      if (!m) return '';
+      return `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[9px] font-extrabold" title="${esc(m[1])}">💰 Active Grant</span>`;
+    }
+
+    function dismissDeclineSnackbar() {
+      if (declineSnackbarTimer) {
+        clearTimeout(declineSnackbarTimer);
+        declineSnackbarTimer = null;
+      }
+      const sb = document.getElementById('declineUndoSnackbar');
+      if (sb) sb.classList.add('hidden');
+    }
+
+    function showDeclineUndoSnackbar(leadObj, prevIndex, auditRow) {
+      dismissDeclineSnackbar();
+      activeDeclineContext = {
+        lead: leadObj,
+        index: (typeof prevIndex === 'number' && prevIndex >= 0) ? prevIndex : 0,
+        audit_row: Number(auditRow || 0)
+      };
+      const titleEl = document.getElementById('declineSnackbarTitle');
+      if (titleEl) {
+        titleEl.textContent = `❌ Declined ${leadObj.prof || 'lead'}`;
+      }
+      const sb = document.getElementById('declineUndoSnackbar');
+      if (sb) sb.classList.remove('hidden');
+      declineSnackbarTimer = setTimeout(() => {
+        dismissDeclineSnackbar();
+      }, 5000);
+    }
+
+    async function submitDeclineReason(reason) {
+      const ctx = activeDeclineContext;
+      dismissDeclineSnackbar();
+      if (!ctx || !ctx.lead) return;
+      const lead = ctx.lead;
+      try {
+        await postGAS({
+          action: 'swipe',
+          row: lead.row,
+          expect_prof: lead.prof,
+          decision: 'DECLINE',
+          decline_reason: reason
+        });
+        lead.decline_reason = reason;
+        const target = (globalAllScrapedLeads || []).find(l => l.row === lead.row || l.prof === lead.prof);
+        if (target) target.decline_reason = reason;
+        showToast(`🏷️ Saved reason: ${reason}`);
+        const modal = document.getElementById('listModal');
+        if (modal && !modal.classList.contains('hidden')) renderModalView();
+      } catch (e) {
+        showToast(`❌ Could not save decline reason: ${e.message}`);
+      }
+    }
+
+    async function triggerSnackbarUndo() {
+      const ctx = activeDeclineContext;
+      dismissDeclineSnackbar();
+      if (!ctx || !ctx.lead) return;
+      const lead = ctx.lead;
+      showToast(`↩️ Undoing decline for ${lead.prof || 'lead'}...`);
+      try {
+        await postGAS({
+          action: 'undo_last_action',
+          audit_row: ctx.audit_row || 0
+        });
+        lead.status = 'PENDING_APPROVAL';
+        lead.decline_reason = '';
+        const scrapedTarget = (globalAllScrapedLeads || []).find(l => l.row === lead.row || l.prof === lead.prof);
+        if (scrapedTarget) {
+          scrapedTarget.status = 'PENDING_APPROVAL';
+          scrapedTarget.decline_reason = '';
+        }
+        if (!(liveLeads || []).some(l => l.row === lead.row)) {
+          const insertIdx = Math.min(ctx.index || 0, (liveLeads || []).length);
+          liveLeads.splice(insertIdx, 0, lead);
+          currentCardIndex = insertIdx;
+        }
+        const hIdx = (swipeHistory || []).findIndex(h => h.lead && h.lead.row === lead.row);
+        if (hIdx !== -1) swipeHistory.splice(hIdx, 1);
+        renderDeck();
+        const modal = document.getElementById('listModal');
+        if (modal && !modal.classList.contains('hidden')) renderModalView();
+        showToast(`✅ Restored ${lead.prof || 'lead'} to Pending`);
+        fetchLiveStats();
+      } catch (e) {
+        showToast(`❌ Undo failed: ${e.message}`);
+      }
     }
 
     // Toast Utility

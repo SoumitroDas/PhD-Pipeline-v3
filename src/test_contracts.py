@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PhD Pipeline v3.8 - Offline Contract & Schema Parity Test Suite (8 Checks)
+PhD Pipeline v3.8 - Offline Contract & Schema Parity Test Suite (9 Checks)
 Runs purely offline (zero network or Google API calls required).
 """
 
@@ -472,9 +472,95 @@ def check_proposal_bank_and_drafter() -> Tuple[bool, str]:
     return True, "proposal_bank.json (5 clusters), Claims Ledger fail-closed verifier, hierarchical bandit, and Nagger coupling passed."
 
 
+def check_p2_2_grants_brief_and_reputation() -> Tuple[bool, str]:
+    import datetime as _dt
+    from scout_v3 import ScoutV3Guarded
+    from nagger_v3 import NaggerV3Guarded
+
+    # 1. Active grant parser (NSF / NIH / UKRI dates & institution matching)
+    records = [
+        {"agency": "NSF", "id": "DMS-2401", "awardeeName": "Stanford University", "expDate": "08/31/2026", "title": "Expired prior to 2027"},
+        {"agency": "NSF", "id": "DMS-2499", "awardeeName": "Unrelated College", "expDate": "08/31/2028", "title": "Mismatched uni"},
+        {"agency": "NIH", "project_num": "1R01AI999", "organization": {"org_name": "Johns Hopkins University"}, "project_end_date": "2028-09-30", "project_title": "Vector-Borne SEIR"},
+    ]
+    matched = ScoutV3Guarded._parse_active_grant_records(records, min_end_date="2027-09-01", institution="Johns Hopkins University")
+    assert matched is not None and matched["award_id"] == "1R01AI999" and matched["end_date"] == "2028-09-30", matched
+    rejected_exp = ScoutV3Guarded._parse_active_grant_records([records[0]], min_end_date="2027-09-01", institution="Stanford University")
+    assert rejected_exp is None
+    rejected_inst = ScoutV3Guarded._parse_active_grant_records([records[1]], min_end_date="2027-09-01", institution="Johns Hopkins University")
+    assert rejected_inst is None
+
+    # 2. Decline-reason source yield learning
+    sc_hdr = HeaderMap("Scraped_Leads").headers()
+    sc_rows = [
+        sc_hdr,
+        ["2026-12-01", "P1", "U1", "D1", "O1", "https://spamportal.example/1", "", "", "7/10", "Rolling", "REJECTED", "p1@u1.edu", "", "Bad source", "UNVERIFIED"],
+        ["2026-12-01", "P2", "U2", "D2", "O2", "https://spamportal.example/2", "", "", "7/10", "Rolling", "REJECTED", "p2@u2.edu", "", "Bad source", "UNVERIFIED"],
+        ["2026-12-01", "P3", "U3", "D3", "O3", "https://spamportal.example/3", "", "", "7/10", "Rolling", "REJECTED", "p3@u3.edu", "", "Bad source", "UNVERIFIED"],
+        ["2026-12-01", "P4", "U4", "D4", "O4", "https://spamportal.example/4", "", "", "7/10", "Rolling", "REJECTED", "p4@u4.edu", "", "Unfunded", "UNVERIFIED"],
+        ["2026-12-01", "P5", "U5", "D5", "O5", "https://spamportal.example/5", "", "", "7/10", "Rolling", "REJECTED", "p5@u5.edu", "", "Not my field", "UNVERIFIED"],
+        ["2026-12-01", "P6", "U6", "D6", "O6", "https://gooduni.edu/job", "", "", "9/10", "Rolling", "APPROVED", "p6@gooduni.edu", "", "", "ID-LINKED"],
+    ]
+    rates = ScoutV3Guarded._compute_source_accept_rates(sc_rows)
+    assert rates["spamportal.example"]["penalized"] is True and rates["spamportal.example"]["accept_rate"] == 0.0, rates
+    assert rates["gooduni.edu"]["penalized"] is False and rates["gooduni.edu"]["accept_rate"] == 1.0, rates
+
+    # 3. Reputation guard (same-dept block within 7d + >10% bounce pause threshold)
+    ed_hdr = HeaderMap("Email_Drafts").headers()
+    today_ref = _dt.date(2026, 12, 18)
+    ed_rows = [
+        ed_hdr,
+        ["2026-12-12", "Prof 1", "p1@ox.ac.uk", "S", "B", "Oxford | Mathematics", "SENT", "Bounced", "", "2026-12-22", "2027-01-02", "Rolling", "", "", "2026-12-12", "", "", "0", "", ""],
+        ["2026-12-13", "Prof 2", "p2@mit.edu", "S", "B", "MIT | Applied Math", "SENT", "No Reply", "", "2026-12-18", "2026-12-29", "Rolling", "", "", "2026-12-13", "", "", "0", "", ""],
+        ["2026-12-14", "Prof 3", "p3@eth.ch", "S", "B", "ETH | Math", "SENT", "Positive", "Happy to chat", "2026-12-24", "2027-01-04", "Rolling", "", "", "2026-12-15", "", "", "0", "Pending My Reply", ""],
+        ["2026-12-15", "Prof 4", "p4@toronto.ca", "S", "B", "Toronto | Math", "SENT", "No Reply", "", "2026-12-25", "2027-01-05", "Rolling", "", "", "2026-12-15", "", "", "0", "", ""],
+        ["2026-12-16", "Prof 5", "p5@warwick.ac.uk", "S", "B", "Warwick | Math", "SENT", "No Reply", "", "2026-12-26", "2027-01-06", "Rolling", "", "", "2026-12-16", "", "", "0", "", ""],
+    ]
+    rep = NaggerV3Guarded.check_reputation_guard(ed_rows, today=today_ref)
+    assert rep["sent_7d"] == 5 and rep["bounces_7d"] == 1 and rep["pause_outreach"] is True, rep
+    assert any("mit | applied math" in d for d in rep["blocked_departments"]), rep["blocked_departments"]
+
+    # 4. Morning Brief 5 sections in exact order
+    app_hdr = HeaderMap("Applications_Tracker").headers()
+    app_rows = [
+        app_hdr,
+        ["APP-1", "Prof 3", "ETH Zurich", "Switzerland", "Math", "https://ethz.ch", "2026-12-25T23:59", "Europe/Zurich", "Waived", '{"cv":true,"sop":false}', "C1", "ESOP", '[{"name":"Ref1","status":"Submitted"}]', "Preparing"],
+    ]
+    sc_brief_rows = [
+        sc_hdr,
+        ["2026-12-17", "Prof 7", "Waterloo", "Applied Math", "PhD [Active Grant Verified: NSF DMS-1 (ends 2028-09-01)]", "https://waterloo.ca", "Paper", "None", "9/10", "Rolling", "PENDING_APPROVAL", "p7@uwaterloo.ca", "", "", "ID-LINKED"],
+    ]
+    rad_hdr = HeaderMap("Literature_Radar").headers()
+    rad_rows = [
+        rad_hdr,
+        ["2026-12-18", "PINN SEIR Dengue Model", "Author A", "JMB", "2026-12-15", "https://doi.org/10.1000/test", "PINNs", "Hybrid ODE", "Mix", "High", ""],
+    ]
+    brief = NaggerV3Guarded.build_morning_brief(ed_rows, app_rows, sc_brief_rows, rad_rows, today=today_ref)
+    sec_markers = ["Respond Now", "Due Today", "Application Risks", "Pending High-Fit", "Top Radar Paper"]
+    positions = [brief.index(m) for m in sec_markers]
+    assert positions == sorted(positions), f"Morning brief sections out of order: {positions}\n{brief}"
+    assert "Prof 3" in brief and "Prof 2" in brief and "ETH Zurich" in brief and "Prof 7" in brief and "PINN SEIR Dengue Model" in brief, brief
+
+    # 5. Inline script syntax check on docs/index.html & action check
+    html_path = os.path.join(REPO_ROOT, "docs", "index.html")
+    html_text = open(html_path, "r", encoding="utf-8").read()
+    assert "undo_last_action" in html_text and "decline_reason" in html_text and "declineUndoSnackbar" in html_text
+    node_bin = shutil.which("node")
+    if node_bin:
+        scripts = re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", html_text, re.S | re.I)
+        for idx, s in enumerate(scripts):
+            if not s.strip():
+                continue
+            chk = subprocess.run([node_bin, "--check"], input=s, capture_output=True, text=True, encoding="utf-8")
+            if chk.returncode != 0:
+                return False, f"docs/index.html script[{idx}] failed node --check: {chk.stderr.strip()}"
+
+    return True, "Grant record parser, yield penalty, reputation guard, 5-section morning brief, and undo UI parity passed."
+
+
 def run_all_contracts() -> bool:
     print("=" * 68)
-    print("  PhD Pipeline v3.8 - Offline Contract & Schema Parity Suite (8 Checks)")
+    print("  PhD Pipeline v3.8 - Offline Contract & Schema Parity Suite (9 Checks)")
     print("=" * 68)
 
     checks = [
@@ -486,6 +572,7 @@ def run_all_contracts() -> bool:
         ("6. Runs_Ledger Telemetry Width & Failure Alert", check_runs_ledger_telemetry),
         ("7. GmailSync.gs Isolation & Schema Parity", check_gmail_sync_isolation),
         ("8. Proposal Bank, Claims Ledger & Pooled Bandit", check_proposal_bank_and_drafter),
+        ("9. Grant Signals, Morning Brief & Reputation Guard", check_p2_2_grants_brief_and_reputation),
     ]
 
     all_ok = True
@@ -501,7 +588,7 @@ def run_all_contracts() -> bool:
             all_ok = False
 
     print("\n" + "=" * 68)
-    print("  CONTRACT SUITE SUMMARY: " + ("8/8 PASSED" if all_ok else "FAILED"))
+    print("  CONTRACT SUITE SUMMARY: " + ("9/9 PASSED" if all_ok else "FAILED"))
     print("=" * 68)
     return all_ok
 

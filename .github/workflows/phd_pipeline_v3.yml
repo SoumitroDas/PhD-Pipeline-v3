@@ -16,6 +16,8 @@ on:
     - cron: '0 0 * * 5'
     # 2. Daily Gmail Drafter: Every Day at 08:00 AM Dhaka (02:00 UTC)
     - cron: '0 2 * * *'
+    # 2b. Daily 08:30 AM Dhaka Morning Brief (02:30 UTC)
+    - cron: '30 2 * * *'
     # 3. Daily Sent-Monitor & Follow-Up Nagger: Every Day at 09:00 AM Dhaka (03:00 UTC)
     - cron: '0 3 * * *'
     # 4. Weekly Literature Radar: Every Sunday at 07:00 AM Dhaka (01:00 UTC)
@@ -32,6 +34,7 @@ on:
           - drafter
           - nagger
           - radar
+          - morning_brief
           - all
         default: 'all'
       dry_run:
@@ -132,6 +135,9 @@ jobs:
             if [ "$TARGET" = "nagger" ] || [ "$TARGET" = "all" ]; then
               python src/nagger_v3.py $DRY_RUN_FLAG
             fi
+            if [ "$TARGET" = "morning_brief" ]; then
+              python src/nagger_v3.py --morning-brief $DRY_RUN_FLAG
+            fi
             if [ "$TARGET" = "radar" ] || [ "$TARGET" = "all" ]; then
               RADAR_EXTRA_ARGS=""
               if [ -n "${{ inputs.area }}" ] && [ "${{ inputs.area }}" != "all" ]; then
@@ -147,6 +153,10 @@ jobs:
           elif [ "${{ github.event.schedule }}" = "0 2 * * *" ]; then
             echo "Cron Trigger: Daily Gmail Drafter (08:00 AM Dhaka / 02:00 UTC)"
             python src/drafter_v3.py
+
+          elif [ "${{ github.event.schedule }}" = "30 2 * * *" ]; then
+            echo "Cron Trigger: Daily Morning Brief (08:30 AM Dhaka / 02:30 UTC)"
+            python src/nagger_v3.py --morning-brief
 
           elif [ "${{ github.event.schedule }}" = "0 3 * * *" ]; then
             echo "Cron Trigger: Daily Sent & Follow-Up Nagger (09:00 AM Dhaka / 03:00 UTC)"
