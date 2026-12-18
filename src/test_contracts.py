@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PhD Pipeline v3.8 - Offline Contract & Schema Parity Test Suite (6 Checks)
+PhD Pipeline v3.8 - Offline Contract & Schema Parity Test Suite (7 Checks)
 Runs purely offline (zero network or Google API calls required).
 """
 
@@ -314,9 +314,75 @@ def check_runs_ledger_telemetry() -> Tuple[bool, str]:
     return True, "log_daemon_run produces exact 9-column Runs_Ledger rows and triggers alert on FAILED status."
 
 
+def check_gmail_sync_isolation() -> Tuple[bool, str]:
+    gmail_gs_path = os.path.join(REPO_ROOT, "GmailSync.gs")
+    if not os.path.isfile(gmail_gs_path):
+        return False, f"Missing GmailSync.gs at {gmail_gs_path}"
+
+    with open(gmail_gs_path, "r", encoding="utf-8") as f:
+        gs_text = f.read()
+
+    forbidden_patterns = [
+        ("function doGet", r"\bfunction\s+doGet\b"),
+        ("function doPost", r"\bfunction\s+doPost\b"),
+        (".sendEmail(", r"\.sendEmail\s*\("),
+        (".send(", r"\.send\s*\("),
+    ]
+    for label, pat in forbidden_patterns:
+        if re.search(pat, gs_text):
+            return False, f"Security invariant violated: forbidden pattern '{label}' found in GmailSync.gs"
+
+    schema = load_schema()
+    expected_tabs = {
+        t: [c["header"] for c in sorted(schema["tabs"][t]["columns"], key=lambda c: c["index"])]
+        for t in ("Email_Drafts", "Runs_Ledger", "Audit_Log")
+    }
+
+    node_bin = shutil.which("node")
+    if node_bin:
+        chk = subprocess.run([node_bin, "--check"], input=gs_text, capture_output=True, text=True, encoding="utf-8")
+        if chk.returncode != 0:
+            return False, f"node --check GmailSync.gs failed: {chk.stderr.strip()}"
+
+        eval_script = (
+            "const fs = require('fs'); const vm = require('vm'); const assert = require('assert');"
+            "const code = fs.readFileSync(process.argv[1], 'utf8') + ';globalThis.__HDRS__ = GMAIL_SYNC_TAB_HEADERS;';"
+            "const sandbox = {};"
+            "vm.runInNewContext(code, sandbox);"
+            "const colMapED = sandbox.buildGmailColMap(['My Response Status', 'PI Name', 'Gmail Thread ID'], 'Email_Drafts');"
+            "assert.strictEqual(colMapED.my_response_status, 0);"
+            "assert.strictEqual(colMapED.pi_name, 1);"
+            "assert.strictEqual(colMapED.gmail_thread_id, 2);"
+            "assert.strictEqual(sandbox.isBounceMessage('Mailer-Daemon@googlemail.com', 'Delivery Status Notification (Failure)', '550 5.1.1 The email account does not exist'), true);"
+            "assert.strictEqual(sandbox.isBounceMessage('prof@mit.edu', 'Re: PhD position', 'Happy to chat next week.'), false);"
+            "assert.strictEqual(sandbox.isAutoReplyMessage('Automatic reply: Out of Office', 'I am away from the office until Jan 4.'), true);"
+            "assert.strictEqual(sandbox.isAutoReplyMessage('Re: PhD inquiry', 'Please send your CV.'), false);"
+            "const rawReply = ['Thanks for reaching out! Please send your CV.', '', 'Best,', 'Dr. Ada', '-- ', 'MIT Math', '', 'On Fri, Dec 18, 2026 at 9:00 AM Soumitro <s@x.com> wrote:', '> Dear Dr. Ada,', '> Prior message'].join(String.fromCharCode(10));"
+            "const stripped = sandbox.stripQuotedEmailText(rawReply);"
+            "assert(stripped.includes('Please send your CV') && !stripped.includes('Prior message') && !stripped.includes('MIT Math'), stripped);"
+            "console.log(JSON.stringify(sandbox.__HDRS__));"
+        )
+        res = subprocess.run([node_bin, "-e", eval_script, gmail_gs_path], capture_output=True, text=True, encoding="utf-8")
+        if res.returncode != 0:
+            return False, f"Failed evaluating GmailSync.gs in Node: {res.stderr.strip()}"
+        gs_headers = json.loads(res.stdout.strip())
+    else:
+        m = re.search(r"const\s+GMAIL_SYNC_TAB_HEADERS\s*=\s*(\{[\s\S]*?\});", gs_text)
+        if not m:
+            return False, "Could not locate GMAIL_SYNC_TAB_HEADERS in GmailSync.gs"
+        json_like = re.sub(r"([A-Za-z_][A-Za-z0-9_]*)\s*:", r'"\1":', m.group(1))
+        gs_headers = json.loads(json_like)
+
+    if gs_headers != expected_tabs:
+        return False, f"GmailSync.gs GMAIL_SYNC_TAB_HEADERS mismatch with src/schema.json: {gs_headers} != {expected_tabs}"
+
+    node_note = "node --check & pure-helper tests passed" if node_bin else "node absent (regex fallback used)"
+    return True, f"GmailSync.gs ({node_note}) enforces web-isolation, draft-only safety, and 20/9/7-column schema parity."
+
+
 def run_all_contracts() -> bool:
     print("=" * 68)
-    print("  PhD Pipeline v3.8 - Offline Contract & Schema Parity Suite (6 Checks)")
+    print("  PhD Pipeline v3.8 - Offline Contract & Schema Parity Suite (7 Checks)")
     print("=" * 68)
 
     checks = [
@@ -326,6 +392,7 @@ def run_all_contracts() -> bool:
         ("4. Code.gs Syntax & Schema Parity", check_code_gs_syntax_and_schema_parity),
         ("5. Frontend/Python -> Code.gs Action Contract", check_action_contracts),
         ("6. Runs_Ledger Telemetry Width & Failure Alert", check_runs_ledger_telemetry),
+        ("7. GmailSync.gs Isolation & Schema Parity", check_gmail_sync_isolation),
     ]
 
     all_ok = True
@@ -341,7 +408,7 @@ def run_all_contracts() -> bool:
             all_ok = False
 
     print("\n" + "=" * 68)
-    print("  CONTRACT SUITE SUMMARY: " + ("6/6 PASSED" if all_ok else "FAILED"))
+    print("  CONTRACT SUITE SUMMARY: " + ("7/7 PASSED" if all_ok else "FAILED"))
     print("=" * 68)
     return all_ok
 
