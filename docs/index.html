@@ -142,7 +142,7 @@
 
   <!-- NAVIGATION PILLS (RESPONSIVE MAX-WIDTH) -->
   <div class="max-w-4xl mx-auto w-full px-4 pt-3">
-    <div class="grid grid-cols-4 sm:grid-cols-7 gap-1 bg-surface p-1 rounded-xl border border-border text-[10px] sm:text-[11px] font-bold">
+    <div class="grid grid-cols-4 sm:grid-cols-8 gap-1 bg-surface p-1 rounded-xl border border-border text-[10px] sm:text-[11px] font-bold">
       <button onclick="switchView('swipe')" id="navSwipe" class="py-2 rounded-lg bg-indigo-600 text-white shadow transition text-center">
         <i class="fa-solid fa-heart mr-0.5 sm:mr-1"></i>Review
       </button>
@@ -163,6 +163,9 @@
       </button>
       <button onclick="switchView('applications')" id="navApplications" class="py-2 rounded-lg text-gray-400 hover:text-white transition text-center">
         🎓 Apps<span id="appsRiskBadge" class="hidden ml-1 px-1 py-0.2 rounded-full bg-red-600 text-white text-[9px] font-black">0</span>
+      </button>
+      <button onclick="switchView('countryMap')" id="navCountryMap" class="py-2 rounded-lg text-gray-400 hover:text-white transition text-center">
+        🌍 Map
       </button>
     </div>
   </div>
@@ -803,6 +806,155 @@
         <!-- Sub-Tab 2: Referees Matrix -->
         <div id="appsRefereesPane" class="hidden space-y-2.5">
           <div id="appsRefereesList" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: GLOBAL OUTREACH MAP & COUNTRY FUNDING GUIDE (TASK P3-2) -->
+    <section id="viewCountryMap" class="hidden space-y-3">
+      <div class="bg-card border border-border rounded-2xl p-4 shadow-xl space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-black text-white flex items-center gap-2">
+              <i class="fa-solid fa-earth-americas text-emerald-400"></i>
+              Global Outreach Map &amp; Funding Explorer
+            </h2>
+            <p class="text-[11px] text-gray-400">Offline inline vector map + curated Fall 2027 funding, waiver, and English-test rules. Tap any country or chip below.</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <label for="mapMetricSelect" class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Metric</label>
+            <select id="mapMetricSelect" onchange="renderCountryMapView()"
+                    class="bg-surface border border-border text-gray-100 rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none focus:border-emerald-500">
+              <option value="all">All Leads</option>
+              <option value="accepted">Accepted</option>
+              <option value="sent">Sent</option>
+              <option value="replied">Replied</option>
+              <option value="positive">Positive</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Inline Offline World Choropleth SVG (Zero External CDN Dependencies) -->
+        <div class="relative rounded-xl border border-border bg-slate-950/90 p-2 overflow-hidden">
+          <svg id="worldChoroplethSvg" viewBox="0 0 1000 460" class="w-full h-auto select-none" role="img" aria-label="Interactive Global PhD Outreach Choropleth Map">
+            <defs>
+              <pattern id="mapGrid" width="50" height="46" patternUnits="userSpaceOnUse">
+                <path d="M 50 0 L 0 0 0 46" fill="none" stroke="rgba(148,163,184,0.07)" stroke-width="1"/>
+              </pattern>
+            </defs>
+            <rect x="0" y="0" width="1000" height="460" fill="url(#mapGrid)"/>
+            <line x1="0" y1="255" x2="1000" y2="255" stroke="rgba(148,163,184,0.12)" stroke-dasharray="4 4" stroke-width="1"/>
+
+            <!-- Stylized Continent Backdrops (Non-Interactive Context) -->
+            <g pointer-events="none" fill="#1e293b" stroke="#334155" stroke-width="0.8" opacity="0.65">
+              <!-- Greenland & LatAm / South America -->
+              <path d="M 310,22 L 365,18 L 385,48 L 340,72 L 305,50 Z"/>
+              <path d="M 155,205 L 210,205 L 235,235 L 215,255 L 175,240 Z"/>
+              <path d="M 235,255 L 305,265 L 345,305 L 320,375 L 275,430 L 250,410 L 235,335 Z"/>
+              <!-- Africa -->
+              <path d="M 435,228 L 525,225 L 575,260 L 585,315 L 545,395 L 505,405 L 478,345 L 442,295 L 425,265 Z"/>
+              <!-- Russia / North Asia / Middle East / SE Asia -->
+              <path d="M 545,55 L 860,45 L 915,75 L 895,125 L 785,140 L 660,155 L 565,140 Z"/>
+              <path d="M 545,188 L 645,188 L 655,240 L 585,255 L 545,228 Z"/>
+              <path d="M 730,248 L 785,250 L 792,295 L 745,295 Z"/>
+              <!-- New Zealand backdrop -->
+              <path d="M 915,375 L 935,365 L 942,395 L 920,412 Z"/>
+            </g>
+
+            <!-- Interactive Country Paths (21 Target ISO2 Countries) -->
+            <g id="mapCountriesLayer" stroke="#0f172a" stroke-width="1.2">
+              <!-- North America -->
+              <path data-iso2="CA" data-name="Canada" onclick="selectMapCountry('CA')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 105,65 L 180,50 L 275,55 L 300,88 L 285,136 L 115,136 L 98,102 Z"><title>Canada (CA)</title></path>
+              <path data-iso2="US" data-name="United States" onclick="selectMapCountry('US')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 115,138 L 285,138 L 295,165 L 258,205 L 195,205 L 135,198 L 110,168 Z"><title>United States (US)</title></path>
+
+              <!-- Europe (Enlarged clean geometric mosaic for crisp touch/click precision) -->
+              <path data-iso2="NO" data-name="Norway" onclick="selectMapCountry('NO')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 476,62 L 502,52 L 506,108 L 480,112 L 470,92 Z"><title>Norway (NO)</title></path>
+              <path data-iso2="SE" data-name="Sweden" onclick="selectMapCountry('SE')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 505,54 L 534,58 L 530,116 L 505,114 Z"><title>Sweden (SE)</title></path>
+              <path data-iso2="DK" data-name="Denmark" onclick="selectMapCountry('DK')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 488,116 L 508,116 L 508,132 L 488,132 Z"><title>Denmark (DK)</title></path>
+              <path data-iso2="GB" data-name="United Kingdom" onclick="selectMapCountry('GB')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 442,102 L 468,100 L 472,146 L 444,148 L 438,125 Z"><title>United Kingdom (GB)</title></path>
+              <path data-iso2="NL" data-name="Netherlands" onclick="selectMapCountry('NL')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 478,132 L 498,132 L 498,148 L 478,148 Z"><title>Netherlands (NL)</title></path>
+              <path data-iso2="BE" data-name="Belgium" onclick="selectMapCountry('BE')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 474,148 L 496,148 L 496,162 L 474,162 Z"><title>Belgium (BE)</title></path>
+              <path data-iso2="DE" data-name="Germany" onclick="selectMapCountry('DE')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 498,132 L 534,132 L 534,168 L 498,168 Z"><title>Germany (DE)</title></path>
+              <path data-iso2="FR" data-name="France" onclick="selectMapCountry('FR')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 452,156 L 492,162 L 492,194 L 456,194 L 448,176 Z"><title>France (FR)</title></path>
+              <path data-iso2="ES" data-name="Spain" onclick="selectMapCountry('ES')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 430,192 L 472,194 L 470,224 L 432,222 Z"><title>Spain (ES)</title></path>
+              <path data-iso2="CH" data-name="Switzerland" onclick="selectMapCountry('CH')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 490,168 L 512,168 L 512,184 L 490,184 Z"><title>Switzerland (CH)</title></path>
+              <path data-iso2="AT" data-name="Austria" onclick="selectMapCountry('AT')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 512,168 L 538,168 L 538,184 L 512,184 Z"><title>Austria (AT)</title></path>
+              <path data-iso2="HU" data-name="Hungary" onclick="selectMapCountry('HU')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 538,168 L 566,168 L 566,186 L 538,186 Z"><title>Hungary (HU)</title></path>
+              <path data-iso2="IT" data-name="Italy" onclick="selectMapCountry('IT')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 496,186 L 520,186 L 536,226 L 520,232 L 502,205 Z"><title>Italy (IT)</title></path>
+
+              <!-- Asia & Oceania -->
+              <path data-iso2="CN" data-name="China" onclick="selectMapCountry('CN')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 675,146 L 805,142 L 818,195 L 775,232 L 690,224 L 668,185 Z"><title>China (CN)</title></path>
+              <path data-iso2="IN" data-name="India" onclick="selectMapCountry('IN')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 655,212 L 708,218 L 712,248 L 685,286 L 662,250 Z"><title>India (IN)</title></path>
+              <path data-iso2="BD" data-name="Bangladesh" onclick="selectMapCountry('BD')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 710,226 L 732,226 L 732,250 L 710,250 Z"><title>Bangladesh (BD)</title></path>
+              <path data-iso2="JP" data-name="Japan" onclick="selectMapCountry('JP')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 838,155 L 872,152 L 876,188 L 848,214 L 832,196 Z"><title>Japan (JP)</title></path>
+              <path data-iso2="SG" data-name="Singapore" onclick="selectMapCountry('SG')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 744,296 L 772,296 L 772,322 L 744,322 Z"><title>Singapore (SG)</title></path>
+              <path data-iso2="AU" data-name="Australia" onclick="selectMapCountry('AU')" class="map-country cursor-pointer transition-all duration-150" fill="#334155"
+                    d="M 776,328 L 855,314 L 892,356 L 875,402 L 786,392 L 768,358 Z"><title>Australia (AU)</title></path>
+            </g>
+
+            <!-- Compact Country Code Labels -->
+            <g pointer-events="none" font-family="ui-monospace, monospace" font-size="9" font-weight="700" fill="#cbd5e1" text-anchor="middle">
+              <text x="200" y="98">CA</text>
+              <text x="200" y="176">US</text>
+              <text x="456" y="128">GB</text>
+              <text x="490" y="90">NO</text>
+              <text x="519" y="90">SE</text>
+              <text x="498" y="127" font-size="7">DK</text>
+              <text x="488" y="143" font-size="7">NL</text>
+              <text x="485" y="158" font-size="7">BE</text>
+              <text x="516" y="154">DE</text>
+              <text x="472" y="180">FR</text>
+              <text x="450" y="212">ES</text>
+              <text x="501" y="179" font-size="7">CH</text>
+              <text x="525" y="179" font-size="7">AT</text>
+              <text x="552" y="180" font-size="7">HU</text>
+              <text x="514" y="210" font-size="8">IT</text>
+              <text x="745" y="190">CN</text>
+              <text x="684" y="250">IN</text>
+              <text x="721" y="241" font-size="7">BD</text>
+              <text x="855" y="186">JP</text>
+              <text x="758" y="312" font-size="8">SG</text>
+              <text x="830" y="365">AU</text>
+            </g>
+          </svg>
+          <div class="flex flex-wrap items-center justify-between gap-2 mt-2 px-1 text-[10px] text-gray-400">
+            <div class="flex items-center gap-1.5">
+              <span>Intensity:</span>
+              <span class="inline-block w-3 h-2.5 rounded bg-[#334155] border border-slate-700" title="0"></span><span>0</span>
+              <span class="inline-block w-3 h-2.5 rounded bg-[#1d4ed8]" title="Low"></span>
+              <span class="inline-block w-3 h-2.5 rounded bg-[#0284c7]" title="Med"></span>
+              <span class="inline-block w-3 h-2.5 rounded bg-[#10b981]" title="High"></span><span>High</span>
+            </div>
+            <span class="mono text-[9px] text-amber-300/90">Reply % &amp; Wilson 95% CI suppressed when Sent n &lt; 10</span>
+          </div>
+        </div>
+
+        <!-- Mobile Quick-Tap Country Chips -->
+        <div id="mapCountryChips" class="flex flex-wrap gap-1.5"></div>
+
+        <!-- Interactive Country Detail Drawer -->
+        <div id="mapCountryDrawer" class="bg-surface/80 border border-border rounded-xl p-3.5 space-y-3">
+          <div class="text-xs text-gray-400">Select a country on the map or tap a chip above to inspect CRM funnel stats, Wilson 95% CI reply intervals, and Fall 2027 funding policies.</div>
         </div>
       </div>
     </section>
@@ -4359,6 +4511,10 @@ ${esc(body || '(No email body content)')}
         if (viewAppsEl && !viewAppsEl.classList.contains('hidden')) {
           renderApplicationsView();
         }
+        const viewMapEl = document.getElementById('viewCountryMap');
+        if (viewMapEl && !viewMapEl.classList.contains('hidden')) {
+          renderCountryMapView();
+        }
         
         renderCountryBreakdown();
         renderDeck();
@@ -4496,7 +4652,7 @@ ${esc(body || '(No email body content)')}
 
     // Navigation View Switcher
     function switchView(viewName) {
-      const views = ['swipe', 'followUps', 'radar', 'drop', 'manualSent', 'quickReply', 'applications'];
+      const views = ['swipe', 'followUps', 'radar', 'drop', 'manualSent', 'quickReply', 'applications', 'countryMap'];
       views.forEach(v => {
         const el = document.getElementById(`view${v.charAt(0).toUpperCase() + v.slice(1)}`);
         const nav = document.getElementById(`nav${v.charAt(0).toUpperCase() + v.slice(1)}`);
@@ -4540,6 +4696,8 @@ ${esc(body || '(No email body content)')}
         renderRadarView();
       } else if (viewName === 'applications') {
         renderApplicationsView();
+      } else if (viewName === 'countryMap') {
+        renderCountryMapView();
       }
     }
 
@@ -6755,6 +6913,312 @@ Dhaka, Bangladesh`;
       } catch (e) {
         showToast(`❌ Undo failed: ${e.message}`);
       }
+    }
+
+    // Global Country Map & Funding Guide (Task P3-2)
+    let countryFundingRulesCache = null;
+    let selectedMapISO2 = 'US';
+
+    const ISO2_META = {
+      US: { name: 'United States', crmCountry: 'USA', flag: '🇺🇸' },
+      CA: { name: 'Canada', crmCountry: 'Canada', flag: '🇨🇦' },
+      GB: { name: 'United Kingdom', crmCountry: 'UK', flag: '🇬🇧' },
+      DE: { name: 'Germany', crmCountry: 'Germany', flag: '🇩🇪' },
+      NL: { name: 'Netherlands', crmCountry: 'Netherlands', flag: '🇳🇱' },
+      CH: { name: 'Switzerland', crmCountry: 'Switzerland', flag: '🇨🇭' },
+      FR: { name: 'France', crmCountry: 'France', flag: '🇫🇷' },
+      SE: { name: 'Sweden', crmCountry: 'Sweden', flag: '🇸🇪' },
+      IT: { name: 'Italy', crmCountry: 'Italy', flag: '🇮🇹' },
+      ES: { name: 'Spain', crmCountry: 'Spain', flag: '🇪🇸' },
+      AT: { name: 'Austria', crmCountry: 'Austria', flag: '🇦🇹' },
+      BE: { name: 'Belgium', crmCountry: 'Belgium', flag: '🇧🇪' },
+      NO: { name: 'Norway', crmCountry: 'Norway', flag: '🇳🇴' },
+      DK: { name: 'Denmark', crmCountry: 'Denmark', flag: '🇩🇰' },
+      HU: { name: 'Hungary', crmCountry: 'Hungary', flag: '🇭🇺' },
+      AU: { name: 'Australia', crmCountry: 'Australia', flag: '🇦🇺' },
+      JP: { name: 'Japan', crmCountry: 'Japan', flag: '🇯🇵' },
+      SG: { name: 'Singapore', crmCountry: 'Singapore', flag: '🇸🇬' },
+      CN: { name: 'China', crmCountry: 'China', flag: '🇨🇳' },
+      IN: { name: 'India', crmCountry: 'India', flag: '🇮🇳' },
+      BD: { name: 'Bangladesh', crmCountry: 'Bangladesh', flag: '🇧🇩' }
+    };
+
+    function inferCountryISO2(inst, email, explicitCountry) {
+      const e = String(email || '').toLowerCase().trim();
+      const i = String(inst || '').toLowerCase().trim();
+      const c = String(explicitCountry || '').trim();
+      const combined = (c + ' ' + i).toLowerCase();
+
+      if (/^[a-z]{2}$/i.test(c) && ISO2_META[c.toUpperCase()]) return c.toUpperCase();
+      if (e.endsWith('.uk') || e.includes('.ac.uk') || /\b(uk|united kingdom|england|scotland|wales)\b/i.test(combined)) return 'GB';
+      if (e.endsWith('.ca') || /\bcanada\b/i.test(combined)) return 'CA';
+      if (e.endsWith('.de') || /\bgermany\b/i.test(combined)) return 'DE';
+      if (e.endsWith('.nl') || /\bnetherlands\b/i.test(combined)) return 'NL';
+      if (e.endsWith('.ch') || /\bswitzerland\b/i.test(combined)) return 'CH';
+      if (e.endsWith('.fr') || /\bfrance\b/i.test(combined)) return 'FR';
+      if (e.endsWith('.se') || /\bsweden\b/i.test(combined)) return 'SE';
+      if (e.endsWith('.it') || /\bitaly\b/i.test(combined)) return 'IT';
+      if (e.endsWith('.es') || /\bspain\b/i.test(combined)) return 'ES';
+      if (e.endsWith('.at') || /\baustria\b/i.test(combined)) return 'AT';
+      if (e.endsWith('.be') || /\bbelgium\b/i.test(combined)) return 'BE';
+      if (e.endsWith('.no') || /\bnorway\b/i.test(combined)) return 'NO';
+      if (e.endsWith('.dk') || /\bdenmark\b/i.test(combined)) return 'DK';
+      if (e.endsWith('.hu') || /\b(hungary|szeged|elte|budapest)\b/i.test(combined)) return 'HU';
+      if (e.endsWith('.au') || /\baustralia\b/i.test(combined)) return 'AU';
+      if (e.endsWith('.jp') || /\bjapan\b/i.test(combined)) return 'JP';
+      if (e.endsWith('.sg') || /\bsingapore\b/i.test(combined)) return 'SG';
+      if (e.endsWith('.cn') || /\bchina\b/i.test(combined)) return 'CN';
+      if (e.endsWith('.in') || /\bindia\b/i.test(combined)) return 'IN';
+      if (e.endsWith('.bd') || /\b(bangladesh|rajshahi|dhaka)\b/i.test(combined)) return 'BD';
+
+      const fallback = (typeof extractCountry === 'function') ? extractCountry(inst, email) : '';
+      const nameToIso = {
+        'UK': 'GB', 'United Kingdom': 'GB',
+        'USA': 'US', 'United States': 'US',
+        'Canada': 'CA', 'Germany': 'DE', 'Netherlands': 'NL', 'Switzerland': 'CH',
+        'France': 'FR', 'Sweden': 'SE', 'Italy': 'IT', 'Spain': 'ES',
+        'Austria': 'AT', 'Belgium': 'BE', 'Norway': 'NO', 'Denmark': 'DK',
+        'Hungary': 'HU', 'Australia': 'AU', 'Japan': 'JP', 'Singapore': 'SG',
+        'China': 'CN', 'India': 'IN', 'Bangladesh': 'BD'
+      };
+      if (fallback && fallback !== 'USA' && nameToIso[fallback]) return nameToIso[fallback];
+      if (e.endsWith('.edu') || /\b(usa|u\.s\.a|united states)\b/i.test(combined) ||
+          /stanford|harvard|\bmit\b|berkeley|caltech|princeton|columbia|yale|cornell|michigan|washington|wisconsin|illinois|texas|purdue|georgia tech|johns hopkins|northwestern|penn state|upenn|ohio state|minnesota|duke|maryland|arizona|florida|virginia|north carolina|rutgers|indiana|pittsburgh|colorado|utah|iowa|vanderbilt|notre dame|emory|rice|georgetown|dartmouth|brown|tufts|nyu|ucla|ucsd|uc davis|uc irvine|ucsb|carnegie mellon|\basu\b/i.test(i)) {
+        return 'US';
+      }
+      return 'OTHER';
+    }
+
+    function wilsonInterval(k, n, z = 1.96) {
+      const successes = Math.max(0, Number(k) || 0);
+      const total = Math.max(0, Number(n) || 0);
+      if (total < 10) {
+        return {
+          k: successes,
+          n: total,
+          suppressed: true,
+          rate: null,
+          lower: null,
+          upper: null,
+          label: 'Low sample (n < 10) — reply rate suppressed'
+        };
+      }
+      const p = Math.min(1, successes / total);
+      const z2 = z * z;
+      const denom = 1 + z2 / total;
+      const center = (p + z2 / (2 * total)) / denom;
+      const half = (z * Math.sqrt((p * (1 - p) + z2 / (4 * total)) / total)) / denom;
+      const lower = Math.max(0, center - half);
+      const upper = Math.min(1, center + half);
+      const ratePct = (p * 100).toFixed(1);
+      const loPct = (lower * 100).toFixed(1);
+      const hiPct = (upper * 100).toFixed(1);
+      return {
+        k: successes,
+        n: total,
+        suppressed: false,
+        rate: p,
+        lower,
+        upper,
+        label: `${ratePct}% (${successes}/${total}) | 95% Wilson CI: [${loPct}%, ${hiPct}%]`
+      };
+    }
+
+    async function loadCountryFundingRules() {
+      if (countryFundingRulesCache) return countryFundingRulesCache;
+      try {
+        const res = await fetch('./country_funding_rules.json');
+        if (res.ok) {
+          countryFundingRulesCache = await res.json();
+          return countryFundingRulesCache;
+        }
+      } catch (e) {}
+      return { schema_version: '1.0', last_audited: '2026-12-18', disclaimer: '', countries: [] };
+    }
+
+    function computeCountryMapStats() {
+      const stats = {};
+      Object.keys(ISO2_META).forEach(code => {
+        stats[code] = { all: 0, accepted: 0, sent: 0, replied: 0, positive: 0 };
+      });
+
+      const seenScraped = new Set();
+      (globalAllScrapedLeads || []).forEach(l => {
+        const code = inferCountryISO2(l.inst, l.email, l.country);
+        if (!stats[code]) return;
+        const key = (l.prof || '').toLowerCase().trim() + '|' + (l.inst || '').toLowerCase().trim();
+        seenScraped.add(key);
+        stats[code].all += 1;
+        const st = String(l.status || '').toUpperCase();
+        if (st.includes('ACCEPT') || st.includes('DRAFT')) stats[code].accepted += 1;
+      });
+
+      const sentAndDrafts = [...(globalDraftsReady || []), ...(globalSentProfs || [])];
+      sentAndDrafts.forEach(p => {
+        const code = inferCountryISO2(p.inst, p.email, p.country);
+        if (!stats[code]) return;
+        const key = (p.prof || '').toLowerCase().trim() + '|' + (p.inst || '').toLowerCase().trim();
+        if (!seenScraped.has(key)) {
+          seenScraped.add(key);
+          stats[code].all += 1;
+        }
+        const disp = String(p.dispatch || '').toUpperCase();
+        if (disp === 'SENT') {
+          stats[code].sent += 1;
+          const rep = String(p.reply_status || '').toLowerCase();
+          if (rep && !rep.includes('no reply') && !rep.includes('pending') && !rep.includes('bounc')) {
+            stats[code].replied += 1;
+          }
+          if (/pos|accept|interview|call|apply|neut|redir/i.test(rep)) {
+            if (/pos|accept|interview|call|apply/i.test(rep)) stats[code].positive += 1;
+          }
+        }
+      });
+      return stats;
+    }
+
+    function openCountryInCrmModal(iso2) {
+      const meta = ISO2_META[iso2] || {};
+      const target = meta.crmCountry || 'ALL';
+      currentModalCountry = target;
+      currentModalPriority = 'ALL';
+      const select = document.getElementById('modalCountrySelect');
+      if (select) {
+        if (![...select.options].some(o => o.value === target)) {
+          const opt = document.createElement('option');
+          opt.value = target;
+          opt.textContent = `${meta.flag || '🌐'} ${target}`;
+          select.appendChild(opt);
+        }
+        select.value = target;
+      }
+      showList('scraped_all');
+    }
+
+    async function renderCountryMapView() {
+      const rulesData = await loadCountryFundingRules();
+      const metric = (document.getElementById('mapMetricSelect')?.value) || 'all';
+      const stats = computeCountryMapStats();
+      const curatedSet = new Set((rulesData.countries || []).map(c => c.iso2));
+      const maxVal = Math.max(1, ...Object.values(stats).map(s => s[metric] || 0));
+
+      document.querySelectorAll('#worldChoroplethSvg [data-iso2]').forEach(el => {
+        const code = el.getAttribute('data-iso2');
+        const val = (stats[code] && stats[code][metric]) || 0;
+        let fill = '#334155';
+        if (val > 0) {
+          const ratio = val / maxVal;
+          if (ratio >= 0.66) fill = '#10b981';
+          else if (ratio >= 0.33) fill = '#0284c7';
+          else fill = '#1d4ed8';
+        }
+        el.setAttribute('fill', fill);
+        el.setAttribute('stroke', code === selectedMapISO2 ? '#fbbf24' : '#0f172a');
+        el.setAttribute('stroke-width', code === selectedMapISO2 ? '2.4' : '1.2');
+      });
+
+      const chipsEl = document.getElementById('mapCountryChips');
+      if (chipsEl) {
+        const orderedCodes = Object.keys(ISO2_META).sort((a, b) => {
+          const diff = (stats[b]?.[metric] || 0) - (stats[a]?.[metric] || 0);
+          if (diff !== 0) return diff;
+          const aCur = curatedSet.has(a) ? 1 : 0;
+          const bCur = curatedSet.has(b) ? 1 : 0;
+          if (bCur !== aCur) return bCur - aCur;
+          return a.localeCompare(b);
+        });
+        chipsEl.innerHTML = orderedCodes.map(code => {
+          const m = ISO2_META[code];
+          const count = stats[code]?.[metric] || 0;
+          const active = code === selectedMapISO2;
+          const curDot = curatedSet.has(code) ? '<span class="text-emerald-400">★</span>' : '';
+          return `<button onclick="selectMapCountry('${code}')" class="px-2 py-1 rounded-lg text-[10px] font-bold border transition flex items-center gap-1 ${active ? 'bg-amber-500/20 border-amber-400 text-amber-200' : 'bg-surface border-border text-gray-300 hover:border-gray-500'}">
+            <span>${m.flag} ${code}</span>${curDot}<span class="mono px-1 rounded bg-black/30 text-[9px]">${count}</span>
+          </button>`;
+        }).join('');
+      }
+
+      await renderCountryDrawer(selectedMapISO2, stats, rulesData);
+    }
+
+    async function selectMapCountry(iso2) {
+      selectedMapISO2 = ISO2_META[iso2] ? iso2 : 'US';
+      await renderCountryMapView();
+    }
+
+    async function renderCountryDrawer(iso2, statsOpt, rulesOpt) {
+      const drawer = document.getElementById('mapCountryDrawer');
+      if (!drawer) return;
+      const stats = statsOpt || computeCountryMapStats();
+      const rulesData = rulesOpt || await loadCountryFundingRules();
+      const meta = ISO2_META[iso2] || { name: iso2, crmCountry: iso2, flag: '🌐' };
+      const st = stats[iso2] || { all: 0, accepted: 0, sent: 0, replied: 0, positive: 0 };
+      const ci = wilsonInterval(st.replied, st.sent);
+      const rule = (rulesData.countries || []).find(c => c.iso2 === iso2);
+
+      let policyHtml = `
+        <div class="p-2.5 rounded-lg bg-slate-900/70 border border-border/70 text-[11px] text-gray-400">
+          Curated Fall 2027 funding rules cover the 12 core target destinations (US, CA, GB, DE, NL, CH, FR, SE, AU, JP, SG, HU). Check institutional PhD portals directly for ${esc(meta.name)}.
+        </div>`;
+      if (rule) {
+        const progsHtml = (rule.programs || []).map(p => `
+          <div class="p-2.5 rounded-lg bg-card border border-border/80 space-y-1">
+            <div class="flex items-start justify-between gap-2">
+              <div class="text-[11px] font-bold text-indigo-300">${esc(p.name)}</div>
+              <span class="shrink-0 text-[9px] mono px-1.5 py-0.5 rounded bg-emerald-950/70 border border-emerald-500/30 text-emerald-300">Verified ${esc(p.last_verified_date)}</span>
+            </div>
+            <div class="text-[10px] text-amber-300/90"><i class="fa-regular fa-clock mr-1"></i>${esc(p.typical_window)}</div>
+            <p class="text-[10px] text-gray-300 leading-relaxed">${esc(p.eligibility_note)}</p>
+            <a href="${safeUrl(p.source_url)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[10px] font-bold text-sky-400 hover:underline">
+              Official Portal <i class="fa-solid fa-arrow-up-right-from-square text-[8px]"></i>
+            </a>
+          </div>
+        `).join('');
+        policyHtml = `
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-2 text-[10px]">
+            <div class="p-2.5 rounded-lg bg-card border border-border/80">
+              <div class="font-bold text-emerald-400 uppercase tracking-wider mb-1">💰 Funding Model</div>
+              <p class="text-gray-300 leading-relaxed">${esc(rule.funding_model)}</p>
+            </div>
+            <div class="p-2.5 rounded-lg bg-card border border-border/80">
+              <div class="font-bold text-sky-400 uppercase tracking-wider mb-1">🗣️ English Policy</div>
+              <p class="text-gray-300 leading-relaxed">${esc(rule.english_test_policy)}</p>
+            </div>
+            <div class="p-2.5 rounded-lg bg-card border border-border/80">
+              <div class="font-bold text-purple-400 uppercase tracking-wider mb-1">🎟️ Fee Waivers</div>
+              <p class="text-gray-300 leading-relaxed">${esc(rule.fee_waiver_policy)}</p>
+            </div>
+          </div>
+          <div class="space-y-1.5">
+            <div class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Verified Scholarships &amp; Streams</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${progsHtml}</div>
+          </div>
+          <div class="text-[9px] text-gray-500">Audited ${esc(rulesData.last_audited || '2026-12-18')}: ${esc(rulesData.disclaimer || '')}</div>
+        `;
+      }
+
+      drawer.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-border/70">
+          <div class="flex items-center gap-2">
+            <span class="text-xl">${meta.flag}</span>
+            <div>
+              <div class="text-sm font-black text-white">${esc(meta.name)} <span class="mono text-[10px] px-1.5 py-0.5 rounded bg-card border border-border text-gray-300">${esc(iso2)}</span></div>
+              <div class="text-[10px] ${ci.suppressed ? 'text-amber-300' : 'text-emerald-300'} font-semibold">${esc(ci.label)}</div>
+            </div>
+          </div>
+          <button onclick="openCountryInCrmModal('${esc(iso2)}')" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold shadow transition shrink-0">
+            <i class="fa-solid fa-magnifying-glass mr-1"></i>View Leads in CRM
+          </button>
+        </div>
+        <div class="grid grid-cols-5 gap-1.5 text-center">
+          <div class="p-2 rounded-lg bg-card border border-border/70"><div class="text-xs font-black text-white mono">${st.all}</div><div class="text-[9px] text-gray-400">All</div></div>
+          <div class="p-2 rounded-lg bg-card border border-border/70"><div class="text-xs font-black text-sky-400 mono">${st.accepted}</div><div class="text-[9px] text-gray-400">Accepted</div></div>
+          <div class="p-2 rounded-lg bg-card border border-border/70"><div class="text-xs font-black text-indigo-400 mono">${st.sent}</div><div class="text-[9px] text-gray-400">Sent</div></div>
+          <div class="p-2 rounded-lg bg-card border border-border/70"><div class="text-xs font-black text-amber-300 mono">${st.replied}</div><div class="text-[9px] text-gray-400">Replied</div></div>
+          <div class="p-2 rounded-lg bg-card border border-border/70"><div class="text-xs font-black text-emerald-400 mono">${st.positive}</div><div class="text-[9px] text-gray-400">Positive</div></div>
+        </div>
+        ${policyHtml}
+      `;
     }
 
     // Toast Utility

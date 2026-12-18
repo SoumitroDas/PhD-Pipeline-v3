@@ -1,5 +1,5 @@
-const CACHE = 'phd-command-v3-cache-v27';
-const SHELL = ['./', './index.html', './manifest.json'];
+const CACHE = 'phd-command-v3-cache-v28';
+const SHELL = ['./', './index.html', './manifest.json', './country_funding_rules.json'];
 const CDN = [
   'https://cdn.tailwindcss.com',
   'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',

@@ -1,0 +1,253 @@
+{
+  "schema_version": "1.0",
+  "last_audited": "2026-12-18",
+  "disclaimer": "Curated Fall 2027 reference summary verified as of 2026-12-18. Always confirm exact deadlines, fee-waiver eligibility, and stipend terms on official university and funder portals before submitting.",
+  "countries": [
+    {
+      "iso2": "US",
+      "name": "United States",
+      "region": "North America",
+      "funding_model": "Departmental Teaching/Research Assistantships (TA/RA) and institutional PhD fellowships typically bundle full tuition remission, health insurance, and a 9-12 month living stipend.",
+      "english_test_policy": "TOEFL iBT or IELTS Academic required by most graduate schools unless prior degree was taught entirely in English; some departments offer provisional waivers during screening.",
+      "fee_waiver_policy": "Need-based, financial-hardship, or faculty/conference recruitment fee waivers available at many R1 universities if requested 2-4 weeks before the deadline.",
+      "programs": [
+        {
+          "name": "Departmental TA / RA PhD Funding (Applied Mathematics & Mathematical Biology)",
+          "typical_window": "December 1 - January 15 (Fall intake)",
+          "eligibility_note": "Open to international applicants upon PhD admission; stipends are funded by departmental TA lines or PI external grants (NSF/NIH).",
+          "source_url": "https://www.nsf.gov/funding/opportunities",
+          "last_verified_date": "2026-12-18"
+        },
+        {
+          "name": "Fulbright Foreign Student Program (Graduate / PhD)",
+          "typical_window": "February - May (country-specific commission cycle)",
+          "eligibility_note": "Merit-based bi-national fellowship for non-US citizens applying through their home country Fulbright commission or US Embassy.",
+          "source_url": "https://foreign.fulbrightonline.org/",
+          "last_verified_date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "iso2": "CA",
+      "name": "Canada",
+      "region": "North America",
+      "funding_model": "Minimum guaranteed PhD funding packages combining supervisor NSERC/CIHR RA stipends, departmental teaching assistantships, and international tuition offset scholarships.",
+      "english_test_policy": "IELTS Academic (typically 6.5-7.0) or TOEFL iBT required unless exempted by English-medium degree accreditation.",
+      "fee_waiver_policy": "Limited central fee waivers; select departments reimburse or waive fees for pre-endorsed international candidates or low-income countries.",
+      "programs": [
+        {
+          "name": "Canada Graduate Research Scholarship - Doctoral (CGRS D) / Vanier Legacy Stream",
+          "typical_window": "September - October (university internal quota)",
+          "eligibility_note": "Hosted at eligible Canadian universities with institutional nomination; check updated Tri-Agency international quota rules per campus.",
+          "source_url": "https://www.nserc-crsng.gc.ca/Students-Etudiants/PG-CS/index_eng.asp",
+          "last_verified_date": "2026-12-18"
+        },
+        {
+          "name": "Ontario Graduate Scholarship (OGS) & Provincial International Top-Ups",
+          "typical_window": "October - February (varies by Ontario university)",
+          "eligibility_note": "Includes dedicated awards reserved for international study-permit PhD students nominated by participating Ontario departments.",
+          "source_url": "https://osap.gov.on.ca/OSAPPortal/en/A-ZListofAid/PRDR019245.html",
+          "last_verified_date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "iso2": "GB",
+      "name": "United Kingdom",
+      "region": "Europe",
+      "funding_model": "Funded studentships advertised as specific PhD projects (CDTs/DTPs/UKRI) covering stipend + fees; international students often require an international fee-waiver top-up.",
+      "english_test_policy": "IELTS UKVI/Academic (typically 6.5-7.0) or TOEFL iBT; Medium-of-Instruction (MOI) letters accepted by selected Russell Group universities.",
+      "fee_waiver_policy": "Most UK PhD studentships and central university scholarships have zero application fee; formal PhD portal applications rarely charge fees outside selected business/law tracks.",
+      "programs": [
+        {
+          "name": "UKRI Doctoral Training Partnerships (EPSRC / BBSRC / MRC International Quota)",
+          "typical_window": "November - February (funded project advertisements)",
+          "eligibility_note": "UKRI DTPs may allocate up to 30% of studentships to international candidates; confirm international fee difference is waived by the host university.",
+          "source_url": "https://www.ukri.org/what-we-do/developing-people-and-skills/find-studentships-and-doctoral-training/",
+          "last_verified_date": "2026-12-18"
+        },
+        {
+          "name": "Commonwealth PhD Scholarships (Least Developed & Lower Middle Income Countries)",
+          "typical_window": "September - October (CSC nomination cycle)",
+          "eligibility_note": "Full tuition, UK living stipend, and airfare for citizens of eligible Commonwealth countries (including Bangladesh) nominated via national agencies or universities.",
+          "source_url": "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-phd-scholarships-for-least-developed-countries-and-vulnerable-states/",
+          "last_verified_date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "iso2": "DE",
+      "name": "Germany",
+      "region": "Europe",
+      "funding_model": "Salaried doctoral researcher contracts (TV-L E13 50%-100% with social security/pension) via DFG/PI grants or tax-free structured graduate school fellowships.",
+      "english_test_policy": "IELTS/TOEFL or documented English-taught M.Sc. thesis and interview confirmation; German usually not required for research in mathematics/computational biology.",
+      "fee_waiver_policy": "Public German universities charge no PhD application fee and zero/nominal semester social contribution (~150-350 EUR/semester).",
+      "programs": [
+        {
+          "name": "DFG Research Training Groups (Graduiertenkollegs) & TV-L E13 PI Positions",
+          "typical_window": "Rolling year-round + January / April cohort calls",
+          "eligibility_note": "Open worldwide to M.Sc. holders; hired directly as university staff or funded through structured doctoral centers.",
+          "source_url": "https://www.dfg.de/en/research-funding/funding-initiative/research-training-groups",
+          "last_verified_date": "2026-12-18"
+        },
+        {
+          "name": "DAAD Research Grants - Doctoral Programmes in Germany",
+          "typical_window": "August - October (country deadline varies)",
+          "eligibility_note": "Monthly stipend, health insurance, and travel allowance for international candidates pursuing an individual or structured doctorate in Germany.",
+          "source_url": "https://www.daad.de/en/studying-in-germany/scholarships/daad-funding-programmes/",
+          "last_verified_date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "iso2": "NL",
+      "name": "Netherlands",
+      "region": "Europe",
+      "funding_model": "Promovendus positions are 4-year salaried university employment contracts with collective labor agreement (CAO) annual raises, holiday allowance, and pension.",
+      "english_test_policy": "IELTS Academic (typically 6.5) or TOEFL iBT; research groups frequently evaluate spoken and written English during technical interviews.",
+      "fee_waiver_policy": "No PhD vacancy application fee; salaried PhD employees do not pay tuition fees.",
+      "programs": [
+        {
+          "name": "Dutch University Salaried PhD Vacancies (AcademicTransfer / NWO Projects)",
+          "typical_window": "Rolling year-round (advertised per PI grant)",
+          "eligibility_note": "Requires an M.Sc. degree and direct application to posted PI/consortium PhD job openings with full employee benefits.",
+          "source_url": "https://www.academictransfer.com/en/",
+          "last_verified_date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "iso2": "CH",
+      "name": "Switzerland",
+      "region": "Europe",
+      "funding_model": "Highly competitive salaried PhD assistant contracts funded by SNSF/ETH/EPFL/university budgets with low doctoral tuition.",
+      "english_test_policy": "English fluency verified via M.Sc. degree documentation, writing sample, or IELTS/TOEFL depending on doctoral school.",
+      "fee_waiver_policy": "No application fee for direct PI lab recruitment; central graduate portals (e.g., ETH/EPFL) charge modest or waived registration fees.",
+      "programs": [
+        {
+          "name": "SNSF Project Doctoral Positions & ETH/EPFL Doctoral Schools",
+          "typical_window": "November / April (ETH/EPFL) or rolling SNSF PI hiring",
+          "eligibility_note": "Open to international M.Sc. graduates; SNSF grants provide structured 4-year doctoral salary support.",
+          "source_url": "https://www.snf.ch/en/funding/careers/doc-ch",
+          "last_verified_date": "2026-12-18"
+        },
+        {
+          "name": "Swiss Government Excellence Scholarships (PhD)",
+          "typical_window": "September - December (embassy-specific deadline)",
+          "eligibility_note": "Available for international postgraduate researchers holding a confirmed academic host professor at a Swiss public university.",
+          "source_url": "https://www.sbfi.admin.ch/sbfi/en/home/education/scholarships-and-grants/swiss-government-excellence-scholarships.html",
+          "last_verified_date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "iso2": "FR",
+      "name": "France",
+      "region": "Europe",
+      "funding_model": "3-year salaried Contrat Doctoral (ministerial, ANR, or CNRS/INRIA) with low national doctoral registration fees (~391 EUR/year).",
+      "english_test_policy": "Mathematics and computational biology doctoral schools operate in English; formal test often optional if thesis/M.Sc. transcripts demonstrate proficiency.",
+      "fee_waiver_policy": "No application fee for French doctoral school (Ecole Doctorale) competitions or INRIA/CNRS PhD calls.",
+      "programs": [
+        {
+          "name": "INRIA / CNRS / Doctoral School Contrat Doctoral Competitions",
+          "typical_window": "February - May (Autumn PhD intake)",
+          "eligibility_note": "Open to international M.Sc. graduates; requires PI co-nomination prior to the doctoral school jury competition.",
+          "source_url": "https://www.campusfrance.org/en/how-to-finance-your-doctorate-in-france",
+          "last_verified_date": "2026-12-18"
+        },
+        {
+          "name": "France Excellence Eiffel Scholarship Program (Doctoral Component)",
+          "typical_window": "October - January (institutional submission)",
+          "eligibility_note": "Supports international doctoral candidates (mobility component) nominated directly by French host institutions.",
+          "source_url": "https://www.campusfrance.org/en/france-excellence-eiffel-scholarship-program",
+          "last_verified_date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "iso2": "SE",
+      "name": "Sweden",
+      "region": "Europe",
+      "funding_model": "4-year (up to 5 years with 20% teaching) salaried Doktorandanstallning employment contracts; zero doctoral tuition fees nationwide.",
+      "english_test_policy": "English proficiency verified via upper-secondary/university equivalency or IELTS 6.5 / TOEFL iBT 90.",
+      "fee_waiver_policy": "PhD admissions and doctoral employment applications in Sweden are completely tuition-free and application-fee-free for all nationalities.",
+      "programs": [
+        {
+          "name": "Swedish University Salaried Doktorand Positions (e.g., Uppsala, KTH, Lund, Karolinska)",
+          "typical_window": "Rolling job postings (peaks February - May & September - November)",
+          "eligibility_note": "Swedish law requires full 4-year funding before admitting a PhD student; candidates apply to specific advertised doctoral vacancies.",
+          "source_url": "https://studyinsweden.se/programmes/phd-programmes/",
+          "last_verified_date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "iso2": "AU",
+      "name": "Australia",
+      "region": "Oceania",
+      "funding_model": "Research Training Program (RTP) / university-matched international tuition fee offset plus tax-free living stipend (~AUD 35k-40k/yr).",
+      "english_test_policy": "IELTS Academic (6.5 overall, min 6.0 per band) or TOEFL iBT; valid within 2 years of application unless waived via English-speaking degree rules.",
+      "fee_waiver_policy": "Most Australian Group of Eight universities charge zero HDR/PhD application fee for online research applications.",
+      "programs": [
+        {
+          "name": "Australian Government Research Training Program (RTP) International Stipend & Fee Offset",
+          "typical_window": "August - October (Round 1) & March - May (Round 2)",
+          "eligibility_note": "Highly competitive by GPA and peer-reviewed publications; requires formal supervisor EOI endorsement before ranking.",
+          "source_url": "https://www.education.gov.au/research-block-grants/research-training-program",
+          "last_verified_date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "iso2": "JP",
+      "name": "Japan",
+      "region": "East Asia",
+      "funding_model": "MEXT Research Student/PhD fellowships or university JST SPRING/BOOST stipends with full/partial tuition exemption at national universities.",
+      "english_test_policy": "TOEFL iBT or IELTS accepted for English-medium doctoral tracks; some national universities accept official university English-medium certificates.",
+      "fee_waiver_policy": "MEXT embassy-track applicants are exempt from entrance/application fees; university-track exam fees (~30,000 JPY) may be waived under special international schemes.",
+      "programs": [
+        {
+          "name": "MEXT Scholarship (Embassy Recommendation & University Recommendation Tracks)",
+          "typical_window": "April - June (Embassy) & November - January (University Track)",
+          "eligibility_note": "Covers full tuition, monthly stipend, and round-trip flight; University Track requires strong pre-acceptance from a Japanese PI.",
+          "source_url": "https://www.studyinjapan.go.jp/en/planning/scholarships/mext-scholarships/",
+          "last_verified_date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "iso2": "SG",
+      "name": "Singapore",
+      "region": "Southeast Asia",
+      "funding_model": "Fully funded 4-year SINGA and NUS/NTU Research Scholarships covering 100% tuition plus monthly tax-free stipend.",
+      "english_test_policy": "TOEFL/IELTS (and GRE for selected NUS/NTU departments) unless waived for graduates of designated English-medium institutions.",
+      "fee_waiver_policy": "SINGA carries zero application fee; NUS/NTU direct applications charge modest online fees (~SGD 20-50) with occasional departmental waivers.",
+      "programs": [
+        {
+          "name": "Singapore International Graduate Award (SINGA - A*STAR, NUS, NTU, SUTD, SMU)",
+          "typical_window": "December 1 (August intake) & June 1 (January intake)",
+          "eligibility_note": "Open to international graduates with strong research track records in quantitative/biomedical sciences; includes airfare and settling-in grant.",
+          "source_url": "https://www.a-star.edu.sg/Scholarships/for-graduate-studies/singapore-international-graduate-award-singa",
+          "last_verified_date": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "iso2": "HU",
+      "name": "Hungary",
+      "region": "Europe",
+      "funding_model": "Stipendium Hungaricum / doctoral school state scholarships covering full tuition, monthly stipend, dormitory contribution, and medical insurance (notable applied math/epidemiology hubs at Szeged & ELTE).",
+      "english_test_policy": "IELTS/TOEFL or recognized M.Sc. English-medium instruction certificate evaluated at doctoral school oral interview.",
+      "fee_waiver_policy": "Stipendium Hungaricum central applications have zero application fee; eligible partner-country applicants must also obtain sending-partner nomination.",
+      "programs": [
+        {
+          "name": "Stipendium Hungaricum Doctoral Scholarship (2+2 Year PhD Model)",
+          "typical_window": "November - January 15 (Annual Autumn intake)",
+          "eligibility_note": "Open to partner countries (including Bangladesh via UGC nomination) and covers full PhD tuition at Bolyai Institute / Szeged, ELTE, or BME.",
+          "source_url": "https://stipendiumhungaricum.hu/",
+          "last_verified_date": "2026-12-18"
+        }
+      ]
+    }
+  ]
+}

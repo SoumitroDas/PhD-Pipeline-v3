@@ -721,9 +721,153 @@ def check_p3_1_pivots_and_interview_sim() -> Tuple[bool, str]:
     return True, "Co-author pivot filtering/ranking, polite referral generator, OpenAlex reconstructor, and Interview Sim parity passed."
 
 
+def check_p3_2_repro_and_funding_map() -> Tuple[bool, str]:
+    """Verify Task P3-2: repro scaffold, curated 12-country funding KB, offline SVG map, Wilson CI & SW cache."""
+    assets_kb_path = os.path.join(REPO_ROOT, "assets", "country_funding_rules.json")
+    docs_kb_path = os.path.join(REPO_ROOT, "docs", "country_funding_rules.json")
+    for p in (assets_kb_path, docs_kb_path):
+        if not os.path.exists(p):
+            return False, f"Missing curated funding KB: {p}"
+
+    assets_raw = open(assets_kb_path, "r", encoding="utf-8").read()
+    docs_raw = open(docs_kb_path, "r", encoding="utf-8").read()
+    if assets_raw != docs_raw:
+        return False, "assets/country_funding_rules.json and docs/country_funding_rules.json are not byte-for-byte identical"
+
+    kb = json.loads(assets_raw)
+    if not kb.get("schema_version") or not re.match(r"^\d{4}-\d{2}-\d{2}$", str(kb.get("last_audited", ""))):
+        return False, "Funding KB missing schema_version or ISO last_audited"
+    if not kb.get("disclaimer"):
+        return False, "Funding KB missing disclaimer"
+
+    countries = kb.get("countries", [])
+    expected_12 = {"US", "CA", "GB", "DE", "NL", "CH", "FR", "SE", "AU", "JP", "SG", "HU"}
+    found_iso2 = {c.get("iso2") for c in countries}
+    if found_iso2 != expected_12:
+        return False, f"Funding KB countries mismatch: expected {sorted(expected_12)}, got {sorted(found_iso2)}"
+
+    for c in countries:
+        for req_key in ("iso2", "name", "region", "funding_model", "english_test_policy", "fee_waiver_policy", "programs"):
+            if not c.get(req_key):
+                return False, f"Country {c.get('iso2')} missing {req_key}"
+        if not isinstance(c["programs"], list) or len(c["programs"]) < 1:
+            return False, f"Country {c['iso2']} must define at least 1 verified program"
+        for prog in c["programs"]:
+            if not str(prog.get("source_url", "")).startswith("https://"):
+                return False, f"Program '{prog.get('name')}' in {c['iso2']} missing https:// source_url"
+            if not re.match(r"^\d{4}-\d{2}-\d{2}$", str(prog.get("last_verified_date", ""))):
+                return False, f"Program '{prog.get('name')}' in {c['iso2']} missing ISO last_verified_date"
+
+    # Repro scaffold checks
+    import build_repro_scaffold as repro
+
+    eq_text = (
+        "Here is the system:\n"
+        "\\begin{equation}\n"
+        "\\frac{dS}{dt} = -\\beta S I / N\n"
+        "\\end{equation}\n"
+        "dI/dt = beta * S * I / N - gamma * I\n"
+        "$$R_0 = \\frac{\\beta}{\\gamma}$$\n"
+    )
+    eqs = repro.extract_equation_blocks(eq_text)
+    if len(eqs) != 3:
+        return False, f"Expected 3 extracted equation blocks, got {len(eqs)}: {eqs}"
+    if repro.extract_equation_blocks("No equations here, only prose discussion of dengue fever.") != []:
+        return False, "extract_equation_blocks should return [] when no explicit equations exist"
+
+    nb_empty = repro.build_notebook_json({"pi": "Dr. Test", "doi": "10.1000/xyz", "oa_url": "https://example.org/oa"}, [])
+    if nb_empty.get("nbformat") != 4 or nb_empty.get("nbformat_minor") != 5 or len(nb_empty.get("cells", [])) != 5:
+        return False, "Generated notebook must be nbformat=4, nbformat_minor=5 with 5 cells"
+    c1 = "".join(nb_empty["cells"][0]["source"])
+    all_nb_text = "\n".join("".join(c["source"]) for c in nb_empty["cells"])
+    if "VERIFY FROM FULL TEXT" not in c1:
+        return False, "Empty equation notebook must prominently show VERIFY FROM FULL TEXT warning"
+    for req_flag in ("SEED = 42", "ENABLE_CAPUTO_EXTENSION = False", "ENABLE_PINN_CHECK = False"):
+        if req_flag not in all_nb_text:
+            return False, f"Notebook missing required reproducibility guard: {req_flag}"
+
+    nb_with_eq = repro.build_notebook_json({"pi": "Dr. Test", "doi": "10.1000/xyz"}, eqs)
+    if "VERIFY FROM FULL TEXT" in "".join(nb_with_eq["cells"][0]["source"]):
+        return False, "Notebook with extracted equations should show extracted equations instead of missing-equation warning"
+
+    # PWA map, Wilson CI, ISO2 inference, zero external map CDNs, and SW precache
+    html_text = open(os.path.join(REPO_ROOT, "docs", "index.html"), "r", encoding="utf-8").read()
+    sw_text = open(os.path.join(REPO_ROOT, "docs", "sw.js"), "r", encoding="utf-8").read()
+
+    if "./country_funding_rules.json" not in sw_text:
+        return False, "docs/sw.js must precache ./country_funding_rules.json"
+
+    for marker in ('id="viewCountryMap"', 'id="worldChoroplethSvg"', "wilsonInterval", "inferCountryISO2", "./country_funding_rules.json"):
+        if marker not in html_text:
+            return False, f"docs/index.html missing P3-2 marker: {marker}"
+
+    required_svg_iso2 = {
+        "US", "CA", "GB", "DE", "NL", "CH", "FR", "SE", "IT", "ES",
+        "AT", "BE", "NO", "DK", "HU", "AU", "JP", "SG", "CN", "IN", "BD",
+    }
+    svg_iso2_found = set(re.findall(r'data-iso2="([A-Z]{2})"', html_text))
+    missing_svg = required_svg_iso2 - svg_iso2_found
+    if missing_svg:
+        return False, f"Inline SVG map missing data-iso2 paths: {sorted(missing_svg)}"
+
+    lower_html = html_text.lower()
+    for banned_cdn in ("world-atlas", "topojson", "d3js.org", "amcharts", "leaflet", "datamaps", "highcharts"):
+        if banned_cdn in lower_html:
+            return False, f"External map CDN reference prohibited by offline SVG policy: {banned_cdn}"
+
+    node_bin = shutil.which("node")
+    if not node_bin:
+        return False, "Node.js is required for P3-2 offline JS checks"
+
+    scripts = re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", html_text, re.S | re.I)
+    for idx, s in enumerate(scripts):
+        if not s.strip():
+            continue
+        chk = subprocess.run([node_bin, "--check"], input=s, capture_output=True, text=True, encoding="utf-8")
+        if chk.returncode != 0:
+            return False, f"docs/index.html script[{idx}] failed node --check: {chk.stderr.strip()}"
+
+    main_script = scripts[-1]
+    fn_extract = re.search(r"function extractCountry\(inst, email\).*?\n    \}", main_script, re.S)
+    fn_iso_meta = re.search(r"const ISO2_META = \{.*?\n    \};", main_script, re.S)
+    fn_infer = re.search(r"function inferCountryISO2\(inst, email, explicitCountry\).*?\n    \}", main_script, re.S)
+    fn_wilson = re.search(r"function wilsonInterval\(k, n, z = 1\.96\).*?\n    \}", main_script, re.S)
+    if not all([fn_extract, fn_iso_meta, fn_infer, fn_wilson]):
+        return False, "Could not locate country/Wilson helper functions in docs/index.html"
+
+    helper_js = "\n".join([fn_extract.group(0), fn_iso_meta.group(0).replace("const ISO2_META", "var ISO2_META"), fn_infer.group(0), fn_wilson.group(0)])
+    eval_js = (
+        "const vm = require('vm'); const assert = require('assert');"
+        "const sandbox = {};"
+        "vm.runInNewContext(process.argv[1], sandbox);"
+        "const low = sandbox.wilsonInterval(2, 9);"
+        "assert.strictEqual(low.suppressed, true);"
+        "assert.strictEqual(low.rate, null);"
+        "assert(low.label.includes('n < 10'));"
+        "const ok = sandbox.wilsonInterval(5, 20);"
+        "assert.strictEqual(ok.suppressed, false);"
+        "assert(Math.abs(ok.rate - 0.25) < 1e-9);"
+        "assert(ok.lower > 0.08 && ok.lower < ok.rate && ok.upper > ok.rate && ok.upper < 0.55);"
+        "assert(ok.label.includes('25.0%') && ok.label.includes('Wilson CI'));"
+        "assert.strictEqual(sandbox.inferCountryISO2('University of Oxford', 'pi@maths.ox.ac.uk', ''), 'GB');"
+        "assert.strictEqual(sandbox.inferCountryISO2('University of Szeged', 'pi@szeged.hu', ''), 'HU');"
+        "assert.strictEqual(sandbox.inferCountryISO2('ETH Zurich', 'pi@ethz.ch', ''), 'CH');"
+        "assert.strictEqual(sandbox.inferCountryISO2('Stanford University', 'pi@stanford.edu', ''), 'US');"
+        "assert.strictEqual(sandbox.inferCountryISO2('National University of Singapore', 'pi@nus.edu.sg', ''), 'SG');"
+        "assert.strictEqual(sandbox.inferCountryISO2('University of Rajshahi', 'pi@ru.ac.bd', ''), 'BD');"
+        "assert.strictEqual(sandbox.inferCountryISO2('Unknown Institute', 'pi@unknown.invalid', ''), 'OTHER');"
+        "console.log('P3-2 Node checks OK');"
+    )
+    res = subprocess.run([node_bin, "-e", eval_js, helper_js], capture_output=True, text=True, encoding="utf-8")
+    if res.returncode != 0:
+        return False, f"docs/index.html P3-2 Node checks failed: {res.stderr.strip()}"
+
+    return True, "Open-access repro scaffold, 12-country curated KB parity, inline SVG choropleth, Wilson CI suppression, and SW precache passed."
+
+
 def run_all_contracts() -> bool:
     print("=" * 68)
-    print("  PhD Pipeline v3.8 - Offline Contract & Schema Parity Suite (11 Checks)")
+    print("  PhD Pipeline v3.8 - Offline Contract & Schema Parity Suite (12 Checks)")
     print("=" * 68)
 
     checks = [
@@ -738,6 +882,7 @@ def run_all_contracts() -> bool:
         ("9. Grant Signals, Morning Brief & Reputation Guard", check_p2_2_grants_brief_and_reputation),
         ("10. Level 0-2 Agentic Guardrails & PR Isolation", check_p2_3_agentic_guardrails),
         ("11. Co-Author Pivots & Interview Defense Sim", check_p3_1_pivots_and_interview_sim),
+        ("12. Repro Scaffold, 12-Country KB & Offline SVG Map", check_p3_2_repro_and_funding_map),
     ]
 
     all_ok = True
@@ -753,7 +898,7 @@ def run_all_contracts() -> bool:
             all_ok = False
 
     print("\n" + "=" * 68)
-    print("  CONTRACT SUITE SUMMARY: " + ("11/11 PASSED" if all_ok else "FAILED"))
+    print("  CONTRACT SUITE SUMMARY: " + ("12/12 PASSED" if all_ok else "FAILED"))
     print("=" * 68)
     return all_ok
 
