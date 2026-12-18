@@ -1,4 +1,4 @@
-const CACHE = 'phd-command-v3-cache-v28';
+const CACHE = 'phd-command-v3-cache-v29';
 const SHELL = ['./', './index.html', './manifest.json', './country_funding_rules.json'];
 const CDN = [
   'https://cdn.tailwindcss.com',
@@ -22,10 +22,14 @@ self.addEventListener('fetch', e => {
   const u = new URL(req.url);
   if (/google(usercontent)?\.com$/.test(u.hostname) && u.hostname !== 'fonts.googleapis.com' || u.searchParams.has('secret')) return;
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).then(r => { caches.open(CACHE).then(c => c.put(req, r.clone())); return r; }).catch(() => caches.match('./index.html')));
+    e.respondWith(
+      fetch(req)
+        .then(r => { caches.open(CACHE).then(c => c.put(req, r.clone())); return r; })
+        .catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || caches.match('./index.html', { ignoreSearch: true })))
+    );
     return;
   }
-  e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => {
+  e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(r => {
     if (r.ok || r.type === 'opaque') caches.open(CACHE).then(c => c.put(req, r.clone()));
     return r;
   })));

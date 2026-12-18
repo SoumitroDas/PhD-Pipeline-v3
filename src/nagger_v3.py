@@ -273,8 +273,10 @@ class NaggerV3Guarded:
             text,
         )
 
-        # Strip [Priority: Px] and [Structure: Sx] tags and draft checklist blocks
+        # Strip [Priority: Px], [Structure: Sx], [Goal: ...], and [Reengage: YYYY-MM-DD] tags and draft checklist blocks
         text = re.sub(r"\[Priority:\s*P[1-4]\]", "", text, flags=re.I)
+        text = re.sub(r"\[Goal:\s*(?:PhD Lead|Collaborator|Mentor)\]", "", text, flags=re.I)
+        text = re.sub(r"\[Reengage:\s*\d{4}-\d{2}-\d{2}\]", "", text, flags=re.I)
         text = re.sub(
             r"(?is)(?:\[Structure:\s*S[1-4]\]|PRE-SEND CHECKLIST:)[\s\S]*?CV EMPHASIS:[^\n]*(?:\n(?![ \t]*(?:\n|$|\[))[^\n]*)*",
             "",

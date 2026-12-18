@@ -142,7 +142,7 @@
 
   <!-- NAVIGATION PILLS (RESPONSIVE MAX-WIDTH) -->
   <div class="max-w-4xl mx-auto w-full px-4 pt-3">
-    <div class="grid grid-cols-4 sm:grid-cols-8 gap-1 bg-surface p-1 rounded-xl border border-border text-[10px] sm:text-[11px] font-bold">
+    <div class="grid grid-cols-3 sm:grid-cols-9 gap-1 bg-surface p-1 rounded-xl border border-border text-[10px] sm:text-[11px] font-bold">
       <button onclick="switchView('swipe')" id="navSwipe" class="py-2 rounded-lg bg-indigo-600 text-white shadow transition text-center">
         <i class="fa-solid fa-heart mr-0.5 sm:mr-1"></i>Review
       </button>
@@ -166,6 +166,9 @@
       </button>
       <button onclick="switchView('countryMap')" id="navCountryMap" class="py-2 rounded-lg text-gray-400 hover:text-white transition text-center">
         🌍 Map
+      </button>
+      <button onclick="switchView('network')" id="navNetwork" class="py-2 rounded-lg text-gray-400 hover:text-white transition text-center">
+        🤝 Network<span id="networkReadyBadge" class="hidden ml-1 px-1 py-0.2 rounded-full bg-emerald-600 text-white text-[9px] font-black">0</span>
       </button>
     </div>
   </div>
@@ -554,6 +557,11 @@
         <p class="text-[11px] text-gray-400 leading-relaxed">
           Copy-paste raw text from a LinkedIn post, professor email, job posting, or funding newsletter. The Scout uses Gemini to extract the PI Name, university, and papers into Tab 1.
         </p>
+
+        <div id="shareTargetBanner" class="hidden p-2.5 rounded-xl bg-emerald-950/70 border border-emerald-500/40 text-emerald-200 text-[11px] font-bold flex items-center justify-between gap-2">
+          <span>📲 Captured from Share Sheet — review &amp; tap Drop Lead</span>
+          <button onclick="document.getElementById('shareTargetBanner').classList.add('hidden')" class="text-emerald-400 hover:text-white text-xs px-1">&times;</button>
+        </div>
 
         <textarea id="smartDropText" rows="6" placeholder="Paste raw opportunity text, LinkedIn post snippet, or email context here..."
                   class="w-full bg-surface border border-border rounded-xl p-3 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-indigo-500 transition"></textarea>
@@ -955,6 +963,64 @@
         <!-- Interactive Country Detail Drawer -->
         <div id="mapCountryDrawer" class="bg-surface/80 border border-border rounded-xl p-3.5 space-y-3">
           <div class="text-xs text-gray-400">Select a country on the map or tap a chip above to inspect CRM funnel stats, Wilson 95% CI reply intervals, and Fall 2027 funding policies.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: LONG-TERM NETWORKING & 60-90D COOLDOWN ENGINE (TASK P3-3) -->
+    <section id="viewNetwork" class="hidden space-y-3">
+      <div class="bg-card border border-border rounded-2xl p-4 shadow-xl space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-black text-white flex items-center gap-2">
+              <i class="fa-solid fa-handshake text-emerald-400"></i>
+              Long-Term Networking &amp; Cooldowns
+            </h2>
+            <p class="text-[11px] text-gray-400">60-day standard &amp; 90-day post-decline cooldowns. Zero-pressure academic relationship cultivation.</p>
+          </div>
+          <div id="networkSummaryCounters" class="flex items-center gap-1.5 text-[10px] font-bold shrink-0"></div>
+        </div>
+
+        <!-- Networking Sub-Filters -->
+        <div class="flex flex-wrap gap-1.5">
+          <button onclick="setNetworkFilter('ready')" id="netTab-ready" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 text-white shadow transition">🟢 Ready Now</button>
+          <button onclick="setNetworkFilter('collaborators')" id="netTab-collaborators" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-surface border border-border text-gray-300 hover:text-white transition">🧬 Collaborators</button>
+          <button onclick="setNetworkFilter('mentors')" id="netTab-mentors" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-surface border border-border text-gray-300 hover:text-white transition">🎓 Mentors</button>
+          <button onclick="setNetworkFilter('cooling')" id="netTab-cooling" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-surface border border-border text-gray-300 hover:text-white transition">⏳ Cooling Down</button>
+          <button onclick="setNetworkFilter('promote')" id="netTab-promote" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-surface border border-border text-gray-300 hover:text-white transition">✨ Promote Candidates</button>
+        </div>
+
+        <div id="networkCardsList" class="space-y-2.5"></div>
+      </div>
+
+      <!-- Editable Check-In Draft Panel / Modal -->
+      <div id="networkingDraftModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-card border border-border rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+          <div class="p-3.5 border-b border-border flex items-center justify-between bg-surface/60">
+            <div>
+              <h3 class="text-xs font-black text-white flex items-center gap-1.5">✉️ Academic Check-In Draft</h3>
+              <p id="netDraftMeta" class="text-[10px] text-gray-400"></p>
+            </div>
+            <button onclick="closeNetworkingDraftModal()" class="text-gray-400 hover:text-white text-lg px-2">&times;</button>
+          </div>
+          <div class="p-4 space-y-3 overflow-y-auto">
+            <div id="netDraftDeclineNotice" class="hidden p-2 rounded-lg bg-amber-950/60 border border-amber-500/40 text-[10px] text-amber-200 font-semibold">
+              🛡️ Prior PhD decline respected: draft strictly avoids PhD slot/funding asks and focuses solely on research/methodological exchange.
+            </div>
+            <div>
+              <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">Subject</label>
+              <input id="netDraftSubject" type="text" class="w-full bg-surface border border-border rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"/>
+            </div>
+            <div>
+              <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">Email Body</label>
+              <textarea id="netDraftBody" rows="7" class="w-full bg-surface border border-border rounded-lg px-2.5 py-2 text-xs text-white leading-relaxed focus:outline-none focus:border-emerald-500"></textarea>
+            </div>
+            <div class="grid grid-cols-3 gap-2 pt-1">
+              <button onclick="copyNetworkingDraft()" class="py-2 rounded-lg bg-surface hover:bg-border border border-border text-indigo-300 text-[11px] font-bold transition">📋 Copy</button>
+              <button onclick="openNetworkingMailto()" class="py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold transition">📧 Open Mail</button>
+              <button onclick="confirmNetworkingDraftLogged()" class="py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition">✅ Log Check-In</button>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -4393,6 +4459,7 @@ ${esc(body || '(No email body content)')}
 
     // Initialize Chart & Fetch Data on Window Load
     window.onload = () => {
+      captureShareTargetOnInit();
       const dateInput = document.getElementById('manualSentDate');
       if (dateInput) dateInput.value = getDhakaDate();
 
@@ -4418,7 +4485,14 @@ ${esc(body || '(No email body content)')}
           }
         }
       });
-      fetchLiveStats();
+      if (localStorage.getItem('PHD_GAS_URL') && localStorage.getItem('PHD_APP_SECRET')) {
+        fetchLiveStats().finally(() => { consumePendingShareTarget(); });
+      } else {
+        if (sessionStorage.getItem('phd_pending_share_v1')) {
+          showToast('📲 Shared lead captured — tap ⚙️ to authenticate & open Smart Drop.');
+        }
+        fetchLiveStats();
+      }
     };
 
     // Credentials Management (URL & Secret Token)
@@ -4501,9 +4575,14 @@ ${esc(body || '(No email body content)')}
         swipeHistory = [];
         if (typeof globalSentProfs !== 'undefined') globalSentProfs = j.sentProfs || [];
         updateFollowUpsQueueBadges();
+        updateNetworkReadyBadge();
         const viewFollowUpsEl = document.getElementById('viewFollowUps');
         if (viewFollowUpsEl && !viewFollowUpsEl.classList.contains('hidden')) {
           renderFollowUpsView();
+        }
+        const viewNetworkEl = document.getElementById('viewNetwork');
+        if (viewNetworkEl && !viewNetworkEl.classList.contains('hidden')) {
+          renderNetworkView();
         }
         globalApplications = Array.isArray(j.applications) ? j.applications : [];
         updateApplicationsRiskBadge();
@@ -4523,6 +4602,7 @@ ${esc(body || '(No email body content)')}
           renderModalView();
         }
         showToast("✅ Synced");
+        consumePendingShareTarget();
       } catch (e) { 
         showToast("❌ Sync failed: " + e.message); 
       }
@@ -4652,7 +4732,7 @@ ${esc(body || '(No email body content)')}
 
     // Navigation View Switcher
     function switchView(viewName) {
-      const views = ['swipe', 'followUps', 'radar', 'drop', 'manualSent', 'quickReply', 'applications', 'countryMap'];
+      const views = ['swipe', 'followUps', 'radar', 'drop', 'manualSent', 'quickReply', 'applications', 'countryMap', 'network'];
       views.forEach(v => {
         const el = document.getElementById(`view${v.charAt(0).toUpperCase() + v.slice(1)}`);
         const nav = document.getElementById(`nav${v.charAt(0).toUpperCase() + v.slice(1)}`);
@@ -4698,6 +4778,8 @@ ${esc(body || '(No email body content)')}
         renderApplicationsView();
       } else if (viewName === 'countryMap') {
         renderCountryMapView();
+      } else if (viewName === 'network') {
+        renderNetworkView();
       }
     }
 
@@ -7219,6 +7301,501 @@ Dhaka, Bangladesh`;
         </div>
         ${policyHtml}
       `;
+    }
+
+    // Android PWA Web Share Target Helpers (Task P3-3)
+    function parseSharedTargetParams(searchStr) {
+      const params = new URLSearchParams(String(searchStr || ''));
+      const title = (params.get('shared_title') || params.get('title') || '').trim();
+      const text = (params.get('shared_text') || params.get('text') || '').trim();
+      const url = (params.get('shared_url') || params.get('url') || '').trim();
+
+      const parts = [];
+      if (title) parts.push(title);
+      if (text && text !== title) parts.push(text);
+      if (url && !text.includes(url) && !title.includes(url)) {
+        parts.push(url);
+      }
+
+      const combinedText = parts.join('\n\n').trim();
+      const hasShare = Boolean(combinedText);
+      return { hasShare, title, text, url, combinedText };
+    }
+
+    function captureShareTargetOnInit() {
+      try {
+        const parsed = parseSharedTargetParams(window.location.search || '');
+        if (parsed.hasShare) {
+          sessionStorage.setItem('phd_pending_share_v1', JSON.stringify(parsed));
+          if (window.history && typeof window.history.replaceState === 'function') {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+        }
+      } catch (e) {}
+    }
+
+    function consumePendingShareTarget() {
+      try {
+        const hasCreds = Boolean(localStorage.getItem('PHD_GAS_URL') && localStorage.getItem('PHD_APP_SECRET'));
+        if (!hasCreds) return false;
+        const raw = sessionStorage.getItem('phd_pending_share_v1');
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.combinedText) {
+          sessionStorage.removeItem('phd_pending_share_v1');
+          return false;
+        }
+        sessionStorage.removeItem('phd_pending_share_v1');
+        switchView('drop');
+        const ta = document.getElementById('smartDropText');
+        if (ta) {
+          ta.value = parsed.combinedText;
+          ta.focus();
+        }
+        const banner = document.getElementById('shareTargetBanner');
+        if (banner) banner.classList.remove('hidden');
+        showToast('📲 Captured from Share Sheet — review & tap Drop Lead');
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    // Long-Term Networking & 60-90d Cooldown Engine (Task P3-3)
+    const NETWORK_STATE_KEY = 'phd_networking_state_v1';
+    let currentNetworkFilter = 'ready';
+    let activeNetworkingDraftKey = '';
+
+    function loadNetworkingState() {
+      try {
+        return JSON.parse(localStorage.getItem(NETWORK_STATE_KEY) || '{}') || {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function saveNetworkingState(state) {
+      try {
+        localStorage.setItem(NETWORK_STATE_KEY, JSON.stringify(state || {}));
+      } catch (e) {}
+    }
+
+    function getNetworkingContactKey(lead) {
+      const email = String((lead && lead.email) || '').trim().toLowerCase();
+      const prof = String((lead && (lead.prof || lead.name)) || '').trim().toLowerCase();
+      return email || prof;
+    }
+
+    function extractRelationshipGoal(notes, localOverride) {
+      const n = String(notes || '');
+      const m = n.match(/\[Goal:\s*(Collaborator|Mentor|PhD Lead)\]/i);
+      const raw = m ? m[1] : String(localOverride || '').trim();
+      if (/^collaborator$/i.test(raw)) return 'Collaborator';
+      if (/^mentor$/i.test(raw)) return 'Mentor';
+      return 'PhD Lead';
+    }
+
+    function _parseYmdUtcMs(dateVal) {
+      if (!dateVal) return null;
+      if (dateVal instanceof Date) {
+        const y = dateVal.getUTCFullYear();
+        const mo = dateVal.getUTCMonth();
+        const d = dateVal.getUTCDate();
+        return Date.UTC(y, mo, d);
+      }
+      const s = String(dateVal).trim();
+      const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (!m) return null;
+      return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    }
+
+    function computeNetworkingStatus(lead, todayDate) {
+      const item = lead || {};
+      const replyStatus = String(item.reply_status || item.status || '').trim();
+      const notes = String(item.raw_notes || item.notes || '').trim();
+      const goal = extractRelationshipGoal(notes, item.networking_goal);
+
+      const todayStr = (typeof todayDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(todayDate))
+        ? todayDate.slice(0, 10)
+        : (todayDate instanceof Date ? todayDate.toISOString().slice(0, 10) : (typeof getDhakaDate === 'function' ? getDhakaDate() : new Date().toISOString().slice(0, 10)));
+      const todayMs = _parseYmdUtcMs(todayStr) || Date.now();
+
+      const contactStr = String(item.last_contact || item.date_drafted || item.date || '').trim();
+      const contactMs = _parseYmdUtcMs(contactStr);
+      const daysSinceContact = (contactMs !== null) ? Math.max(0, Math.floor((todayMs - contactMs) / 86400000)) : 0;
+
+      const reengageMatches = [...notes.matchAll(/\[Reengage:\s*(\d{4}-\d{2}-\d{2})\]/gi)];
+      const reengageDate = (item.reengage_date && /^\d{4}-\d{2}-\d{2}$/.test(item.reengage_date))
+        ? item.reengage_date
+        : (reengageMatches.length ? reengageMatches[reengageMatches.length - 1][1] : null);
+
+      const isBounced = /bounced/i.test(replyStatus);
+      const isOptOut = /do not contact|unsubscribe|remove me|stop emailing|no further contact/i.test(notes);
+      const wasDeclined = /declined|rejected/i.test(replyStatus);
+
+      if (isBounced || isOptOut) {
+        return {
+          eligible: false,
+          bucket: 'blocked',
+          goal: goal,
+          wasDeclined: wasDeclined,
+          cooldownDays: null,
+          daysSinceContact: daysSinceContact,
+          daysRemaining: null,
+          reengageDate: reengageDate,
+          reason: 'Bounced or opt-out — do not re-engage'
+        };
+      }
+
+      if (goal === 'PhD Lead' && wasDeclined) {
+        return {
+          eligible: false,
+          bucket: 'declined_phd',
+          goal: goal,
+          wasDeclined: true,
+          cooldownDays: 90,
+          daysSinceContact: daysSinceContact,
+          daysRemaining: null,
+          reengageDate: reengageDate,
+          reason: 'Declined for PhD — convert to Collaborator/Mentor to re-engage after 90d'
+        };
+      }
+
+      const cooldownDays = wasDeclined ? 90 : 60;
+      const cooldownRemaining = Math.max(0, cooldownDays - daysSinceContact);
+      let customRemaining = 0;
+      if (reengageDate && reengageDate > todayStr) {
+        const reMs = _parseYmdUtcMs(reengageDate);
+        if (reMs !== null) {
+          customRemaining = Math.max(0, Math.ceil((reMs - todayMs) / 86400000));
+        }
+      }
+
+      if ((reengageDate && reengageDate > todayStr) || daysSinceContact < cooldownDays) {
+        const daysRemaining = Math.max(cooldownRemaining, customRemaining);
+        return {
+          eligible: true,
+          bucket: 'cooling',
+          goal: goal,
+          wasDeclined: wasDeclined,
+          cooldownDays: cooldownDays,
+          daysSinceContact: daysSinceContact,
+          daysRemaining: daysRemaining,
+          reengageDate: reengageDate,
+          reason: `Cooling down (${daysRemaining}d remaining of ${cooldownDays}d cooldown)`
+        };
+      }
+
+      return {
+        eligible: true,
+        bucket: 'ready',
+        goal: goal,
+        wasDeclined: wasDeclined,
+        cooldownDays: cooldownDays,
+        daysSinceContact: daysSinceContact,
+        daysRemaining: 0,
+        reengageDate: reengageDate,
+        reason: 'Cooldown complete — ready for low-pressure check-in'
+      };
+    }
+
+    function buildNetworkingCheckInDraft(lead, goal, wasDeclined) {
+      const item = lead || {};
+      const profName = String(item.prof || item.name || 'Professor').trim();
+      const parts = profName.replace(/^(prof\.?|dr\.?)\s+/i, '').trim().split(/\s+/);
+      const lastName = parts.length ? parts[parts.length - 1] : profName;
+      const inst = String(item.inst || 'your group').split('|')[0].trim();
+      const resolvedGoal = goal || 'Collaborator';
+
+      if (wasDeclined) {
+        if (resolvedGoal === 'Mentor') {
+          return {
+            subject: `Quick methodological question on epidemiological ODE identifiability`,
+            body:
+              `Dear Professor ${lastName},\n\n` +
+              `I hope your semester at ${inst} is going smoothly. Following up briefly on my recent compartmental dengue carrying-capacity article (Arab Journal of Basic and Applied Sciences, 2026; DOI: 10.1080/25765299.2026.2651569), I am refining my work on structural identifiability and Caputo fractional-order sensitivity analysis.\n\n` +
+              `If you ever have two minutes to share a brief pointer on open benchmark datasets or methodological pitfalls you recommend reading in this area, I would greatly appreciate your perspective.\n\n` +
+              `Warm regards,\nSoumitro Kumar Das`
+          };
+        }
+        return {
+          subject: `Brief research note: vector-borne ODE identifiability & fractional dynamics`,
+          body:
+            `Dear Professor ${lastName},\n\n` +
+            `I hope your recent research at ${inst} is progressing well. I wanted to share a brief research update on my recent mathematical modeling study on dengue carrying-capacity control (DOI: 10.1080/25765299.2026.2651569), where we are now extending practical identifiability and Caputo fractional-order benchmarks.\n\n` +
+            `Because your group works closely on related quantitative modeling, I would welcome exchanging methodological notes or comparing open benchmark problems whenever it aligns with your schedule.\n\n` +
+            `Best regards,\nSoumitro Kumar Das`
+        };
+      }
+
+      if (resolvedGoal === 'Mentor') {
+        return {
+          subject: `Brief check-in & research update — Soumitro Kumar Das`,
+          body:
+            `Dear Professor ${lastName},\n\n` +
+            `I hope you are doing well at ${inst}. Since we last spoke, I published our dengue carrying-capacity ODE control paper (DOI: 10.1080/25765299.2026.2651569) and have been expanding my computational benchmarks on parameter identifiability and Physics-Informed Neural Networks.\n\n` +
+            `I remain very grateful for your perspective and would be glad to share a short summary of these new numerical experiments if helpful.\n\n` +
+            `Warm regards,\nSoumitro Kumar Das`
+        };
+      }
+
+      if (resolvedGoal === 'Collaborator') {
+        return {
+          subject: `Research check-in: identifiability & compartmental ODE modeling`,
+          body:
+            `Dear Professor ${lastName},\n\n` +
+            `I hope your term at ${inst} is going well. Following our earlier exchange, our dengue carrying-capacity modeling work appeared in the Arab Journal of Basic and Applied Sciences (DOI: 10.1080/25765299.2026.2651569), and I am currently benchmarking structural identifiability and fractional ODE solvers.\n\n` +
+            `Please let me know if your group is exploring any shared open-data benchmarks or modeling questions where I might contribute.\n\n` +
+            `Best regards,\nSoumitro Kumar Das`
+        };
+      }
+
+      return {
+        subject: `Brief research update — mathematical epidemiology & identifiability`,
+        body:
+          `Dear Professor ${lastName},\n\n` +
+          `I hope your work at ${inst} is going smoothly. I wanted to share a brief update following my recent dengue modeling publication (DOI: 10.1080/25765299.2026.2651569) and ongoing benchmarks in parameter identifiability and fractional differential equations.\n\n` +
+          `If your group expects to consider Fall 2027 quantitative modeling candidates or collaborative projects in this area, I would welcome keeping in touch.\n\n` +
+          `Warm regards,\nSoumitro Kumar Das`
+      };
+    }
+
+    function getEnrichedNetworkingContacts() {
+      const localState = loadNetworkingState();
+      const todayStr = getDhakaDate();
+      return (globalSentProfs || []).map(p => {
+        const key = getNetworkingContactKey(p);
+        const st = localState[key] || {};
+        const merged = {
+          ...p,
+          networking_goal: st.goal || p.networking_goal || '',
+          last_contact: (st.last_checkin && (!p.last_contact || st.last_checkin > p.last_contact)) ? st.last_checkin : (p.last_contact || p.date_drafted || p.date),
+          reengage_date: st.reengage_date || p.reengage_date || ''
+        };
+        const status = computeNetworkingStatus(merged, todayStr);
+        return { lead: merged, status: status, key: key };
+      });
+    }
+
+    function updateNetworkReadyBadge() {
+      const badge = document.getElementById('networkReadyBadge');
+      if (!badge) return;
+      const contacts = getEnrichedNetworkingContacts();
+      const readyCount = contacts.filter(c => c.status.eligible && c.status.bucket === 'ready' && (c.status.goal === 'Collaborator' || c.status.goal === 'Mentor')).length;
+      if (readyCount > 0) {
+        badge.innerText = readyCount;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function setNetworkFilter(filterKey) {
+      currentNetworkFilter = filterKey || 'ready';
+      ['ready', 'collaborators', 'mentors', 'cooling', 'promote'].forEach(k => {
+        const btn = document.getElementById(`netTab-${k}`);
+        if (!btn) return;
+        if (k === currentNetworkFilter) {
+          btn.className = 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 text-white shadow transition';
+        } else {
+          btn.className = 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-surface border border-border text-gray-300 hover:text-white transition';
+        }
+      });
+      renderNetworkView();
+    }
+
+    async function setNetworkingGoal(contactKey, newGoal) {
+      const state = loadNetworkingState();
+      const prev = state[contactKey] || {};
+      state[contactKey] = { ...prev, goal: newGoal };
+      saveNetworkingState(state);
+
+      const target = (globalSentProfs || []).find(p => getNetworkingContactKey(p) === contactKey);
+      if (target) {
+        target.networking_goal = newGoal;
+        const cleanedNotes = String(target.raw_notes || '').replace(/\[Goal:\s*(?:Collaborator|Mentor|PhD Lead)\]\s*/gi, '').trim();
+        const updatedNotes = `[Goal: ${newGoal}]` + (cleanedNotes ? `\n${cleanedNotes}` : '');
+        target.raw_notes = updatedNotes;
+
+        if (target.tab === 'Email_Drafts' && target.row >= 2 && localStorage.getItem('PHD_GAS_URL') && localStorage.getItem('PHD_APP_SECRET')) {
+          try {
+            await postGAS({
+              action: 'confirm_agent_crm_update',
+              tab: 'Email_Drafts',
+              row: target.row,
+              changes: { notes: updatedNotes }
+            });
+          } catch (e) {}
+        }
+      }
+      updateNetworkReadyBadge();
+      renderNetworkView();
+      showToast(`🤝 Goal set to ${newGoal}`);
+    }
+
+    async function logNetworkingCheckIn(contactKey, customSummary) {
+      const todayStr = getDhakaDate();
+      const state = loadNetworkingState();
+      const prev = state[contactKey] || {};
+      state[contactKey] = { ...prev, last_checkin: todayStr, reengage_date: '' };
+      saveNetworkingState(state);
+
+      const target = (globalSentProfs || []).find(p => getNetworkingContactKey(p) === contactKey);
+      if (target) {
+        target.last_contact = todayStr;
+        const goal = extractRelationshipGoal(target.raw_notes, prev.goal || target.networking_goal);
+        if (target.row >= 2 && localStorage.getItem('PHD_GAS_URL') && localStorage.getItem('PHD_APP_SECRET')) {
+          try {
+            await postGAS({
+              action: 'log_manual_comm',
+              tab: target.tab || 'Email_Drafts',
+              row: target.row,
+              expect_prof: target.prof,
+              direction: 'Sent by Me',
+              date: todayStr,
+              notes: `[Goal: ${goal}] [Networking Check-In] ${customSummary || 'Low-pressure academic check-in sent'}`
+            });
+          } catch (e) {}
+        }
+      }
+      updateNetworkReadyBadge();
+      renderNetworkView();
+      showToast(`✅ Logged check-in for ${target ? target.prof : 'contact'} (${todayStr})`);
+    }
+
+    function openNetworkingDraftModal(contactKey) {
+      const contacts = getEnrichedNetworkingContacts();
+      const match = contacts.find(c => c.key === contactKey);
+      if (!match) return;
+      activeNetworkingDraftKey = contactKey;
+      const draft = buildNetworkingCheckInDraft(match.lead, match.status.goal, match.status.wasDeclined);
+
+      document.getElementById('netDraftMeta').innerText = `${match.lead.prof} (${match.lead.inst || 'University'}) • Goal: ${match.status.goal}`;
+      document.getElementById('netDraftSubject').value = draft.subject;
+      document.getElementById('netDraftBody').value = draft.body;
+      const notice = document.getElementById('netDraftDeclineNotice');
+      if (notice) {
+        if (match.status.wasDeclined) notice.classList.remove('hidden');
+        else notice.classList.add('hidden');
+      }
+      document.getElementById('networkingDraftModal').classList.remove('hidden');
+    }
+
+    function closeNetworkingDraftModal() {
+      const m = document.getElementById('networkingDraftModal');
+      if (m) m.classList.add('hidden');
+      activeNetworkingDraftKey = '';
+    }
+
+    function copyNetworkingDraft() {
+      const subj = document.getElementById('netDraftSubject').value;
+      const body = document.getElementById('netDraftBody').value;
+      navigator.clipboard.writeText(`Subject: ${subj}\n\n${body}`).then(() => {
+        showToast('📋 Check-in draft copied!');
+      });
+    }
+
+    function openNetworkingMailto() {
+      const contacts = getEnrichedNetworkingContacts();
+      const match = contacts.find(c => c.key === activeNetworkingDraftKey);
+      const email = match && match.lead.email ? match.lead.email.trim() : '';
+      if (!email) {
+        showToast('⚠️ Missing email address for this contact.');
+        return;
+      }
+      const subj = encodeURIComponent(document.getElementById('netDraftSubject').value);
+      const body = encodeURIComponent(document.getElementById('netDraftBody').value);
+      window.location.href = `mailto:${email}?subject=${subj}&body=${body}`;
+    }
+
+    async function confirmNetworkingDraftLogged() {
+      const key = activeNetworkingDraftKey;
+      const subj = document.getElementById('netDraftSubject').value.trim();
+      closeNetworkingDraftModal();
+      if (key) await logNetworkingCheckIn(key, subj);
+    }
+
+    function renderNetworkView() {
+      const container = document.getElementById('networkCardsList');
+      const countersEl = document.getElementById('networkSummaryCounters');
+      if (!container) return;
+
+      const contacts = getEnrichedNetworkingContacts();
+      const readyCount = contacts.filter(c => c.status.eligible && c.status.bucket === 'ready' && (c.status.goal === 'Collaborator' || c.status.goal === 'Mentor')).length;
+      const coolingCount = contacts.filter(c => c.status.eligible && c.status.bucket === 'cooling').length;
+      if (countersEl) {
+        countersEl.innerHTML = `
+          <span class="px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-500/40 text-emerald-300">🟢 ${readyCount} Ready</span>
+          <span class="px-2 py-0.5 rounded-full bg-amber-950/70 border border-amber-500/40 text-amber-300">⏳ ${coolingCount} Cooling</span>
+        `;
+      }
+
+      let filtered = [];
+      if (currentNetworkFilter === 'ready') {
+        filtered = contacts.filter(c => c.status.eligible && c.status.bucket === 'ready' && (c.status.goal === 'Collaborator' || c.status.goal === 'Mentor'));
+      } else if (currentNetworkFilter === 'collaborators') {
+        filtered = contacts.filter(c => c.status.bucket !== 'blocked' && c.status.goal === 'Collaborator');
+      } else if (currentNetworkFilter === 'mentors') {
+        filtered = contacts.filter(c => c.status.bucket !== 'blocked' && c.status.goal === 'Mentor');
+      } else if (currentNetworkFilter === 'cooling') {
+        filtered = contacts.filter(c => c.status.eligible && c.status.bucket === 'cooling');
+      } else if (currentNetworkFilter === 'promote') {
+        filtered = contacts.filter(c => {
+          if (c.status.bucket === 'blocked') return false;
+          if (c.status.goal !== 'PhD Lead') return false;
+          const rep = String(c.lead.reply_status || c.lead.status || '').toLowerCase();
+          return /pos|accept|interview|call|neut|redir|apply|declin|reject/i.test(rep) || c.status.daysSinceContact >= 30;
+        });
+      }
+
+      filtered.sort((a, b) => (b.status.daysSinceContact || 0) - (a.status.daysSinceContact || 0));
+
+      if (filtered.length === 0) {
+        const emptyHint = currentNetworkFilter === 'ready'
+          ? 'No Collaborator/Mentor contacts are past their 60–90d cooldown yet. Check "✨ Promote Candidates" to tag warm, neutral, or declined PIs!'
+          : 'No matching contacts in this networking view.';
+        container.innerHTML = `<div class="p-6 text-center text-xs text-gray-400 border border-dashed border-border rounded-xl">${esc(emptyHint)}</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(c => {
+        const l = c.lead;
+        const st = c.status;
+        let badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-950/70 border border-emerald-500/40 text-emerald-300">🟢 Ready Now (${st.daysSinceContact}d)</span>`;
+        if (st.bucket === 'blocked') {
+          badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-rose-950/70 border border-rose-500/40 text-rose-300">⛔ Blocked</span>`;
+        } else if (st.bucket === 'declined_phd') {
+          badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-950/70 border border-amber-500/40 text-amber-300">🛡️ PhD Declined — Tag Collab/Mentor (90d)</span>`;
+        } else if (st.bucket === 'cooling') {
+          badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-sky-950/70 border border-sky-500/40 text-sky-300">⏳ Cooldown: ${st.daysRemaining}d left (${st.cooldownDays}d)</span>`;
+        }
+
+        const goalBtns = ['PhD Lead', 'Collaborator', 'Mentor'].map(g => {
+          const active = st.goal === g;
+          return `<button onclick="setNetworkingGoal('${esc(c.key)}', '${g}')" class="px-2 py-0.5 rounded text-[9px] font-bold border transition ${active ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-card border-border text-gray-400 hover:text-white'}">${g}</button>`;
+        }).join('');
+
+        return `
+          <div class="p-3 rounded-xl bg-surface/80 border border-border space-y-2">
+            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-black text-white flex items-center gap-1.5 flex-wrap">
+                  <span>${esc(l.prof)}</span>
+                  <span class="text-[9px] mono px-1.5 py-0.5 rounded bg-card border border-border text-gray-400">${esc(l.reply_status || l.status || 'Sent')}</span>
+                  ${badgeHtml}
+                </div>
+                <div class="text-[11px] text-gray-400 truncate">${esc(l.inst || '')} • Last contact: ${esc(l.last_contact || 'Unknown')}</div>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">${goalBtns}</div>
+            </div>
+            <div class="text-[10px] text-gray-400">${esc(st.reason)}</div>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <button onclick="openNetworkingDraftModal('${esc(c.key)}')" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold transition" ${!st.eligible ? 'disabled style="opacity:0.4;cursor:not-allowed"' : ''}>✉️ Draft Check-In</button>
+              <button onclick="logNetworkingCheckIn('${esc(c.key)}')" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-[10px] font-bold transition" ${st.bucket === 'blocked' ? 'disabled style="opacity:0.4;cursor:not-allowed"' : ''}>✅ Log Check-In</button>
+            </div>
+          </div>
+        `;
+      }).join('');
     }
 
     // Toast Utility

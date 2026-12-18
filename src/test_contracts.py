@@ -865,9 +865,94 @@ def check_p3_2_repro_and_funding_map() -> Tuple[bool, str]:
     return True, "Open-access repro scaffold, 12-country curated KB parity, inline SVG choropleth, Wilson CI suppression, and SW precache passed."
 
 
+def check_p3_3_share_target_and_networking() -> Tuple[bool, str]:
+    """Verify Task P3-3: Android Share Target manifest/SW/parser, 60-90d networking cooldowns, and nagger tag guard."""
+    manifest_path = os.path.join(REPO_ROOT, "docs", "manifest.json")
+    sw_path = os.path.join(REPO_ROOT, "docs", "sw.js")
+    html_path = os.path.join(REPO_ROOT, "docs", "index.html")
+
+    manifest = json.loads(open(manifest_path, "r", encoding="utf-8").read())
+    st = manifest.get("share_target") or {}
+    params = st.get("params") or {}
+    if st.get("method") != "GET" or not all(k in params for k in ("title", "text", "url")):
+        return False, "docs/manifest.json missing GET share_target with title, text, and url params"
+
+    sw_text = open(sw_path, "r", encoding="utf-8").read()
+    if "phd-command-v3-cache-v29" not in sw_text or "ignoreSearch: true" not in sw_text:
+        return False, "docs/sw.js must bump cache to phd-command-v3-cache-v29 and use ignoreSearch: true"
+
+    html_text = open(html_path, "r", encoding="utf-8").read()
+    for marker in ('id="navNetwork"', 'id="viewNetwork"', "parseSharedTargetParams", "computeNetworkingStatus", "buildNetworkingCheckInDraft"):
+        if marker not in html_text:
+            return False, f"docs/index.html missing P3-3 marker: {marker}"
+
+    node_bin = shutil.which("node")
+    if not node_bin:
+        return False, "Node.js is required for P3-3 offline JS checks"
+
+    scripts = re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", html_text, re.S | re.I)
+    for idx, s in enumerate(scripts):
+        if not s.strip():
+            continue
+        chk = subprocess.run([node_bin, "--check"], input=s, capture_output=True, text=True, encoding="utf-8")
+        if chk.returncode != 0:
+            return False, f"docs/index.html script[{idx}] failed node --check: {chk.stderr.strip()}"
+
+    main_script = scripts[-1]
+    fn_share = re.search(r"function parseSharedTargetParams\(searchStr\).*?\n    \}", main_script, re.S)
+    fn_goal = re.search(r"function extractRelationshipGoal\(notes, localOverride\).*?\n    \}", main_script, re.S)
+    fn_ymd = re.search(r"function _parseYmdUtcMs\(dateVal\).*?\n    \}", main_script, re.S)
+    fn_net_status = re.search(r"function computeNetworkingStatus\(lead, todayDate\).*?\n    \}", main_script, re.S)
+    fn_draft = re.search(r"function buildNetworkingCheckInDraft\(lead, goal, wasDeclined\).*?\n    \}", main_script, re.S)
+    if not all([fn_share, fn_goal, fn_ymd, fn_net_status, fn_draft]):
+        return False, "Could not locate P3-3 Share Target / Networking helper functions in docs/index.html"
+
+    helper_js = "\n".join([
+        fn_share.group(0),
+        fn_goal.group(0),
+        fn_ymd.group(0),
+        fn_net_status.group(0),
+        fn_draft.group(0),
+    ])
+    eval_js = (
+        "const vm = require('vm'); const assert = require('assert');"
+        "const sandbox = { URLSearchParams, Date };"
+        "vm.runInNewContext(process.argv[1], sandbox);"
+        "const sh = sandbox.parseSharedTargetParams('?shared_title=Prof+Smith&shared_text=Check+https%3A%2F%2Fexample.edu&shared_url=https%3A%2F%2Fexample.edu');"
+        "assert.strictEqual(sh.hasShare, true);"
+        "assert.strictEqual((sh.combinedText.match(/https:\\/\\/example\\.edu/g) || []).length, 1);"
+        "const bounced = sandbox.computeNetworkingStatus({ reply_status: 'Bounced', last_contact: '2026-01-01', raw_notes: '' }, '2026-12-18');"
+        "assert.strictEqual(bounced.bucket, 'blocked'); assert.strictEqual(bounced.eligible, false);"
+        "const optout = sandbox.computeNetworkingStatus({ reply_status: 'No Reply', last_contact: '2026-01-01', raw_notes: 'Please do not contact me again.' }, '2026-12-18');"
+        "assert.strictEqual(optout.bucket, 'blocked'); assert.strictEqual(optout.eligible, false);"
+        "const decl75 = sandbox.computeNetworkingStatus({ reply_status: 'Declined', last_contact: '2026-10-04', raw_notes: '[Goal: Collaborator]' }, '2026-12-18');"
+        "assert.strictEqual(decl75.cooldownDays, 90); assert.strictEqual(decl75.daysSinceContact, 75); assert.strictEqual(decl75.bucket, 'cooling'); assert.strictEqual(decl75.daysRemaining, 15);"
+        "const decl95 = sandbox.computeNetworkingStatus({ reply_status: 'Declined', last_contact: '2026-09-14', raw_notes: '[Goal: Collaborator]' }, '2026-12-18');"
+        "assert.strictEqual(decl95.cooldownDays, 90); assert.strictEqual(decl95.daysSinceContact, 95); assert.strictEqual(decl95.bucket, 'ready'); assert.strictEqual(decl95.daysRemaining, 0);"
+        "const men40 = sandbox.computeNetworkingStatus({ reply_status: 'Positive', last_contact: '2026-11-08', raw_notes: '[Goal: Mentor]' }, '2026-12-18');"
+        "assert.strictEqual(men40.cooldownDays, 60); assert.strictEqual(men40.daysSinceContact, 40); assert.strictEqual(men40.bucket, 'cooling'); assert.strictEqual(men40.daysRemaining, 20);"
+        "const men65 = sandbox.computeNetworkingStatus({ reply_status: 'Positive', last_contact: '2026-10-14', raw_notes: '[Goal: Mentor]' }, '2026-12-18');"
+        "assert.strictEqual(men65.cooldownDays, 60); assert.strictEqual(men65.daysSinceContact, 65); assert.strictEqual(men65.bucket, 'ready'); assert.strictEqual(men65.daysRemaining, 0);"
+        "const dr = sandbox.buildNetworkingCheckInDraft({ prof: 'Dr. Jane Doe', inst: 'Oxford' }, 'Collaborator', true);"
+        "const fullDraft = (dr.subject + ' ' + dr.body).toLowerCase();"
+        "assert(!/apply for a phd|phd opening|funding available|phd position|admission/.test(fullDraft), 'Declined collaborator draft must not ask for PhD/funding');"
+        "console.log('P3-3 Node checks OK');"
+    )
+    res = subprocess.run([node_bin, "-e", eval_js, helper_js], capture_output=True, text=True, encoding="utf-8")
+    if res.returncode != 0:
+        return False, f"docs/index.html P3-3 Node checks failed: {res.stderr.strip()}"
+
+    from nagger_v3 import NaggerV3Guarded
+
+    if NaggerV3Guarded._extract_inbound_reply_text("[Goal: Collaborator] [Reengage: 2027-03-15]") != "":
+        return False, "NaggerV3Guarded._extract_inbound_reply_text did not strip networking tags cleanly"
+
+    return True, "Android Share Target manifest/SW/parser, 60-90d cooldowns, decline-safe check-in draft, and nagger tag guard passed."
+
+
 def run_all_contracts() -> bool:
     print("=" * 68)
-    print("  PhD Pipeline v3.8 - Offline Contract & Schema Parity Suite (12 Checks)")
+    print("  PhD Pipeline v3.8 - Offline Contract & Schema Parity Suite (13 Checks)")
     print("=" * 68)
 
     checks = [
@@ -883,6 +968,7 @@ def run_all_contracts() -> bool:
         ("10. Level 0-2 Agentic Guardrails & PR Isolation", check_p2_3_agentic_guardrails),
         ("11. Co-Author Pivots & Interview Defense Sim", check_p3_1_pivots_and_interview_sim),
         ("12. Repro Scaffold, 12-Country KB & Offline SVG Map", check_p3_2_repro_and_funding_map),
+        ("13. Android Share Target & 60-90d Networking", check_p3_3_share_target_and_networking),
     ]
 
     all_ok = True
@@ -898,7 +984,7 @@ def run_all_contracts() -> bool:
             all_ok = False
 
     print("\n" + "=" * 68)
-    print("  CONTRACT SUITE SUMMARY: " + ("12/12 PASSED" if all_ok else "FAILED"))
+    print("  CONTRACT SUITE SUMMARY: " + ("13/13 PASSED" if all_ok else "FAILED"))
     print("=" * 68)
     return all_ok
 
